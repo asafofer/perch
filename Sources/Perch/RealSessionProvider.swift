@@ -193,7 +193,7 @@ enum Restorer {
             let link = p.sessionId.flatMap { VSCode.link(agent: p.app, session: $0) }
             DispatchQueue.global(qos: .userInitiated).async {
                 let sent = VSCodeApp.open(folder: cwd, link: link)
-                DispatchQueue.main.async { MainActor.assumeIsolated { done(sent ? .app(VSCode.bundle, exact: false) : .none) } }
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(sent ? .app(VSCode.bundle, exact: true) : .none) } }
             }
             return
         }
