@@ -4,6 +4,8 @@
 2.1.334 (`anthropic.claude-code`), Codex for VS Code 26.1123 (`openai.chatgpt`, Codex 0.173.0-alpha). Everything below was
 checked against the running app unless it says otherwise.
 
+What shipped is in [agents.md](../behavior/agents.md#vs-code), [providers.md](../behavior/providers.md) and [status.md](../behavior/status.md). Later, with the build: Claude approvals held and answered from the notch, Codex hooks reaching Perch once trusted (and VS Code reloaded), and replies typed into the chat.
+
 VS Code is a place, like Conductor: it has no sessions of its own, it hosts Claude Code and Codex sessions whose transcripts
 are the ordinary ones.
 

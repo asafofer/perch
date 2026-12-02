@@ -70,6 +70,14 @@ OpenCode, pi, Oh My Pi and Muse as sources (Cursor, an app like Claude and Codex
 - Reply goes in through the paste fallback: Conductor focuses its prompt on opening a workspace.
 - A Conductor update that changes its page can leave Pick up at "Conductor, brought forward".
 
+## VS Code
+
+- VS Code's Claude Code and Codex extensions write ordinary transcripts: Claude's lines say `entrypoint: claude-vscode`, Codex's `session_meta` says `originator: codex_vscode` (the Codex app also says `source: vscode`, so the originator is what tells them apart). `SessionScanner.claude` and `codex` mark them `Project.vscode`; a Conductor workspace wins over it, and a Claude session resumed in a terminal (its last lines `cli`) is a terminal session. Small talk is dropped, as for the apps.
+- A row carries VS Code's icon with the agent as a badge (`opens: "vscode"`).
+- Pick up (`VSCodeApp.open`) opens the session's folder in VS Code, waits for a window titled with it, then opens the extension's link (`VSCode.link`): `vscode://anthropic.claude-code/open?session=<id>` or `vscode://openai.chatgpt/local/<id>`. The chat box has the cursor afterwards, so a reply is typed and sent.
+- With VS Code in front, any of its extension chats may be the one you are in (`youAreIn`); its own terminal is told apart like any terminal's.
+- Evidence and versions: [the spike](../spikes/vscode.md).
+
 ## Things that will bite you here
 
 - herdr's `pane run`, `send-text` and `send-keys` print nothing when they work: judge herdr actions by exit status (`Herdr.act`). A herdr server brings its last layout back when it starts.

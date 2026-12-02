@@ -1,6 +1,6 @@
 # Perch: guide for people and agents picking this up
 
-Perch is a macOS notch app. When a developer comes back to their Mac, it tells them where they left off across their coding agents (Claude Code, Codex, OpenCode, pi) and lets them jump back in, reply, snooze, or change settings, all from the notch. It is a portfolio-quality project: the bar is delight, polish and restraint, not feature count. Four jobs, in order: where was I, jump back in, what needs me, answer from the notch. Sessions from the Claude app (Code), the Codex app, and Claude Code, Codex, OpenCode, pi, Oh My Pi or Muse in any terminal, including inside Herdr's app and the herdr and cmux multiplexers.
+Perch is a macOS notch app. When a developer comes back to their Mac, it tells them where they left off across their coding agents (Claude Code, Codex, OpenCode, pi) and lets them jump back in, reply, snooze, or change settings, all from the notch. It is a portfolio-quality project: the bar is delight, polish and restraint, not feature count. Four jobs, in order: where was I, jump back in, what needs me, answer from the notch. Sessions from the Claude app (Code), the Codex app, VS Code's Claude Code and Codex extensions, and Claude Code, Codex, OpenCode, pi, Oh My Pi or Muse in any terminal, including inside Herdr's app and the herdr and cmux multiplexers.
 
 Read this file first. `README.md` has install and usage. How each feature behaves is in `docs/behavior/`, one file per area (see [Behaviour docs](#behaviour-docs)).
 
@@ -22,6 +22,7 @@ Sources/PerchCore   Pure logic, no UI, fully tested.
   Agent               Each agent's names, resume command, whether Perch answers it from the notch, how to spot its process.
   Project, Transcript Session model, JSONL parsing (Claude Code and Codex), recap text, git parsing.
   OpenCode, Pi        OpenCode's SQLite database (read-only, OpenCode 1's tables and 2's) and pi's session files, into the same SessionDigest.
+  VSCode              VS Code as a place: the extensions' links to a session, and whether a Claude request from it is held.
   Conductor           ConductorSessions: Conductor's SQLite database (read-only) maps a Claude Code session id or Codex thread id to its workspace.
   LiveStatus          Hook events (HookEvent), what an agent asks (Ask: words for the card, the reply JSON), live status per session.
   SessionScan         SessionScanner: which sessions get a row (Claude app list, Codex threads, OpenCode, pi), tail reading, caches.
@@ -43,6 +44,7 @@ Sources/Perch       The AppKit shell.
   FocusProbe          Reads what is in front, a second apart off the main thread, for Focus.
   Terminals           Running agents from the process table (LiveSessions), going back to them (tab, herdr or tmux pane, cmux surface), typing into them.
   ClaudeComposer      A reply into a Claude app session through Accessibility, Claude's window left behind.
+  VSCodeApp           Pick up into VS Code: the folder's window, then the extension's link.
   NewSessionStarter   Starts a new session: the Claude or Codex app's own link with your words, then Send through Accessibility; or a terminal window running the agent.
   FeedbackSender      Send feedback: posts it to the feedback function (pictures made smaller first), or opens Mail with it.
   SessionManager      Does what More asks, off the main thread: Codex's app-server, OpenCode's server, transcript and pi files, the Claude app's row menu (ClaudeComposer.manage). `Perch --manage ...` tries a route.

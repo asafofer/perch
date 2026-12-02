@@ -18,6 +18,8 @@ is the summary to check before promising a feature, and the row a new provider f
 | Claude chats (off by default) | ✓ | ~ | ✗ | — | — | ~ pasted | ✓ link | ✗ | — |
 | Codex, terminal | ✓ | ✓ | ✓ hooks | ✗ | ✗ | ✓ typed into its pane or tab | ✓ | ✓ | ✓ from its log |
 | Codex, Codex app | ✓ | ✓ | ✓ hooks | ✗ | ✗ | ~ pasted | ✓ link | ✓ link | ✓ from its log |
+| Claude Code, VS Code | ✓ | ✓ | ✓ hooks | ✓ | ✓ (not driven) | ✓ typed into its chat | ✓ link | ✗ | ✓ from its log (not driven) |
+| Codex, VS Code | ✓ | ✓ | ✓ hooks | ✗ | ✗ | ✓ typed into its chat (not driven) | ✓ link | ✗ | ✓ from its log (not driven) |
 | OpenCode (1 and 2) | ✓ | ✓ | ✓ plugin | ✓ | ✓ | ✓ typed into its pane or tab | ✓ | ✓ | ✓ from its log |
 | pi | ✓ | ✓ | ✓ extension | — no prompts | ✗ | ✓ typed into its pane or tab | ✓ | ✓ | ✓ from its log |
 | Oh My Pi | ✓ | ✓ | ✓ extension | ~ shown, answered in its terminal | ✓ its extension stands in for `ask` | ✓ typed into its pane or tab | ✓ | ✓ | ✓ from its log |
@@ -38,6 +40,7 @@ is the summary to check before promising a feature, and the row a new provider f
 | cmux | ✓ the surface | ✓ AppleScript | ✓ |
 | agterm | ✓ the pane | ✓ `agtermctl` | ✓ |
 | Conductor | ✓ the workspace, through Accessibility | ~ pasted | ✓ |
+| VS Code (its Claude Code and Codex extensions) | ✓ the folder's window, then the extension's link | ✓ typed into the chat | ~ any of its extension chats |
 | Terminal, iTerm2 | ✓ by tty | ✓ | ✓ |
 | Warp | ✓ by its tab link (older Warp: tabs 1 to 9) | ✓ | ✓ |
 | Ghostty | ~ by folder | ~ only when one terminal is in that folder | ~ |
@@ -48,6 +51,7 @@ is the summary to check before promising a feature, and the row a new provider f
 - **Claude Code.** Claude sends no hook for Stop or Esc, so the transcript wins there. In Bypass permissions mode questions need the extra PreToolUse hook, which blocks the app's own prompt while held.
 - **Claude app replies** lean on its page internals (`ClaudeComposer`); an update can drop them to the paste fallback.
 - **Claude tasks, chats and cloud sessions** come from the app's cache of claude.ai: words only for what was opened on this Mac, no hooks, approvals shown but not answerable. Read every 5 s, not watched.
+- **VS Code** opens the session's folder first: an extension's link goes to the window in front, and Claude's starts an empty session in a window of another folder. VS Code asks once per extension before a link reaches it. A Claude session the sidebar no longer holds (after VS Code restarts) opens in an editor tab: the extension pins a named session there. The Codex extension reads hook trust when its window starts, so it needs a reload after you trust Perch's hooks. No new session: the extensions' links cannot name a folder.
 - **Codex** runs its hook before its own prompt, so Perch can only show that it asks. Codex skips a new hook until you trust it once.
 - **OpenCode** requests are held beside OpenCode's own prompt and never block it. OpenCode 2's questions are forms, answered through `opencode api`. OpenCode 1.3 and older are not reached by the plugin.
 - **pi** has no permission prompts; its extension prompts are answered in the terminal.
