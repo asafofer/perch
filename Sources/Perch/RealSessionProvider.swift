@@ -37,7 +37,9 @@ final class RealSessionProvider: SessionProviding, @unchecked Sendable {
         // Small talk in a terminal takes no real session's place: it is matched to the running agents with the rest (so its
         // process does not claim another session in that folder), then kept only if one of them runs it.
         let placesOff = Prefs.placesOff
-        let on = all.filter { isEnabled($0.project.app) && !Self.inPlaceOff($0.project, off: placesOff) }
+        let editors = Prefs.editors
+        let on = all.filter { isEnabled($0.project.app) && !Self.inPlaceOff($0.project, off: placesOff)
+            && (!$0.project.vscode || VSCode.isHost(editors[$0.project.sessionId ?? $0.project.id])) }
         var out = (Array(on.filter { !$0.project.smallTalk }.prefix(maxProjects)) + on.filter(\.project.smallTalk)).sorted { $0.last > $1.last }
         if out.contains(where: { $0.project.terminal }) {
             var projects = out.map(\.project)

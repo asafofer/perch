@@ -45,6 +45,11 @@ enum Prefs {
     static var lastTerminal: String? { get { d.string(forKey: "terminal.last") } set { d.set(newValue, forKey: "terminal.last") } }
     /// Where each terminal session last ran, by session id: {"kind": "herdr", "socket", "session", "workspace", "bin"} or
     /// {"kind": "cmux"} or {"kind": "agterm"}. A session that stopped reopens there.
+    /// The editor (a bundle id) whose extension runs a session, seen through its hooks: Cursor runs the same extensions as VS Code.
+    static var editors: [String: String] {
+        get { d.dictionary(forKey: "editors") as? [String: String] ?? [:] }
+        set { d.set(newValue.count > 300 ? Dictionary(uniqueKeysWithValues: newValue.prefix(200).map { ($0.key, $0.value) }) : newValue, forKey: "editors") }
+    }
     static var places: [String: [String: String]] {
         get { d.dictionary(forKey: "places") as? [String: [String: String]] ?? [:] }
         set { d.set(newValue, forKey: "places") }

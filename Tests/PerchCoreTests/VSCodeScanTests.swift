@@ -111,10 +111,12 @@ private final class VSCodeHome {
     }
 
     @Test func holdsOnlyClaudeExtensionRequestsWhileVSCodeIsOn() {
-        #expect(VSCode.holds(agent: "claude", transcriptEntrypoint: "claude-vscode", placesOff: []))
-        #expect(!VSCode.holds(agent: "claude", transcriptEntrypoint: "claude-vscode", placesOff: ["vscode"]))
-        #expect(!VSCode.holds(agent: "codex", transcriptEntrypoint: "codex_vscode", placesOff: []))
-        #expect(!VSCode.holds(agent: "claude", transcriptEntrypoint: "cli", placesOff: []))
+        #expect(VSCode.holds(agent: "claude", transcriptEntrypoint: "claude-vscode", editor: nil, placesOff: []))
+        #expect(VSCode.holds(agent: "claude", transcriptEntrypoint: "claude-vscode", editor: VSCode.bundle, placesOff: []))
+        #expect(!VSCode.holds(agent: "claude", transcriptEntrypoint: "claude-vscode", editor: "com.todesktop.230313mzl4w4u92", placesOff: []))
+        #expect(!VSCode.holds(agent: "claude", transcriptEntrypoint: "claude-vscode", editor: nil, placesOff: ["vscode"]))
+        #expect(!VSCode.holds(agent: "codex", transcriptEntrypoint: "codex_vscode", editor: nil, placesOff: []))
+        #expect(!VSCode.holds(agent: "claude", transcriptEntrypoint: "cli", editor: nil, placesOff: []))
     }
 
     @Test func lastEntrypointDecidesTheHold() {
@@ -155,5 +157,18 @@ private final class VSCodeHome {
         #expect(VSCode.opensWithoutAsking(agent: "codex", state: db))
         #expect(!VSCode.opensWithoutAsking(agent: "claude", state: db))
         #expect(!VSCode.opensWithoutAsking(agent: "codex", state: h.url.appendingPathComponent("none.vscdb")))
+    }
+
+    @Test func editorRunningAnExtension() {
+        #expect(VSCode.editorApp(ofExtensionHost: "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)") == "/Applications/Visual Studio Code.app")
+        #expect(VSCode.editorApp(ofExtensionHost: "/Applications/Cursor.app/Contents/Frameworks/Cursor Helper (Plugin).app/Contents/MacOS/Cursor Helper (Plugin)") == "/Applications/Cursor.app")
+        #expect(VSCode.editorApp(ofExtensionHost: "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper") == nil)
+        #expect(VSCode.editorApp(ofExtensionHost: "/bin/zsh") == nil)
+    }
+
+    @Test func onlyVSCodeOrAnUnknownEditorIsVSCodes() {
+        #expect(VSCode.isHost(nil))
+        #expect(VSCode.isHost(VSCode.bundle))
+        #expect(!VSCode.isHost("com.todesktop.230313mzl4w4u92"))
     }
 }

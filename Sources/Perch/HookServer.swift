@@ -77,12 +77,14 @@ final class HookServer: @unchecked Sendable {
         let id = UUID().uuidString
         guard var event = HookEvent.parse(agent: parts[0], event: parts[1], body: body, requestId: id, pid: headers["x-perch-pid"].flatMap { Int32($0) }) else { Self.respond(c, Data()); return }
         if let pid = event.pid { SessionPids.note(event.sessionId, pid: pid) }
+        let editor = event.pid.flatMap(VSCodeApp.editor(of:))
+        if let editor, Prefs.editors[event.sessionId] != editor { Prefs.editors[event.sessionId] = editor }
         // Only the Claude app runs this hook alongside its own prompt, and Perch's OpenCode plugin asks without blocking
         // OpenCode's. Anywhere else (a terminal, `claude -p`) the prompt waits for the hook, so holding it would freeze the
         // session: those are answered at once, with no decision.
         // Perch's Oh My Pi extension asks beside omp's own picker in the same way.
         var alongside = event.agent == "opencode" || event.agent == "omp" || DesktopSessions.shared.index()[event.sessionId] != nil
-            || (event.agent == Agent.claude.id && { if case .asks = event.kind { return true }; return false }() && VSCode.holds(agent: event.agent, transcriptEntrypoint: Self.lastEntrypoint(of: body), placesOff: Prefs.placesOff))
+            || (event.agent == Agent.claude.id && { if case .asks = event.kind { return true }; return false }() && VSCode.holds(agent: event.agent, transcriptEntrypoint: Self.lastEntrypoint(of: body), editor: editor, placesOff: Prefs.placesOff))
         // The PreToolUse hook is not alongside the app's prompt: the prompt waits for it. So it is held only while you are
         // elsewhere, and only for as long as the notch keeps offering the question.
         if case .asks(let ask) = event.kind, ask.viaPreToolUse, alongside {

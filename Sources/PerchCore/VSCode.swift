@@ -14,9 +14,18 @@ public enum VSCode {
     }
 
     /// Never while VS Code is switched off, so its sessions then go on as if Perch were not there.
-    public static func holds(agent: String, transcriptEntrypoint: String?, placesOff: Set<String>) -> Bool {
-        agent == Agent.claude.id && transcriptEntrypoint == "claude-vscode" && !placesOff.contains("vscode")
+    public static func holds(agent: String, transcriptEntrypoint: String?, editor: String?, placesOff: Set<String>) -> Bool {
+        agent == Agent.claude.id && transcriptEntrypoint == "claude-vscode" && isHost(editor) && !placesOff.contains("vscode")
     }
+
+    /// The extensions run under an editor's "Helper (Plugin)"; its integrated terminal runs under another helper.
+    public static func editorApp(ofExtensionHost path: String) -> String? {
+        guard path.contains(" Helper (Plugin).app/"), let r = path.range(of: ".app/") else { return nil }
+        return String(path[..<r.lowerBound]) + ".app"
+    }
+
+    /// Cursor, VSCodium and Windsurf run the same extensions, which say "vscode" there too. Not seen running: VS Code's.
+    public static func isHost(_ editor: String?) -> Bool { editor == nil || editor == bundle }
 
     public static func first(_ key: String, in lines: String) -> String? {
         lines.split(separator: "\n").lazy.compactMap { value(key, $0) }.first

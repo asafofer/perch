@@ -19,6 +19,19 @@ enum VSCodeApp {
         return (true, shown && wasOpen && VSCode.opensWithoutAsking(agent: agent, state: state))
     }
 
+    /// The editor whose extension host runs this process (or an ancestor of it), as a bundle id.
+    nonisolated static func editor(of pid: pid_t) -> String? {
+        var pid = pid, path = [CChar](repeating: 0, count: 4096)
+        for _ in 0..<6 {
+            if proc_pidpath(pid, &path, UInt32(path.count)) > 0, let app = VSCode.editorApp(ofExtensionHost: String(cString: path)) {
+                return Bundle(path: app)?.bundleIdentifier
+            }
+            guard let up = LiveSessions.parent(of: pid), up > 1 else { return nil }
+            pid = up
+        }
+        return nil
+    }
+
     nonisolated private static func windowTitles() -> [String] {
         guard AXIsProcessTrusted(), let running = NSRunningApplication.runningApplications(withBundleIdentifier: VSCode.bundle).first else { return [] }
         let ax = AXUIElementCreateApplication(running.processIdentifier)
