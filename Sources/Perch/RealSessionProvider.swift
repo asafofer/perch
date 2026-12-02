@@ -190,10 +190,10 @@ enum Restorer {
             return
         }
         if p.vscode, let cwd = p.cwd {
-            let link = p.sessionId.flatMap { VSCode.link(agent: p.app, session: $0) }
+            let link = p.sessionId.flatMap { VSCode.link(agent: p.app, session: $0) }, agent = p.app
             DispatchQueue.global(qos: .userInitiated).async {
-                let sent = VSCodeApp.open(folder: cwd, link: link)
-                DispatchQueue.main.async { MainActor.assumeIsolated { done(sent ? .app(VSCode.bundle, exact: true) : .none) } }
+                let r = VSCodeApp.open(folder: cwd, agent: agent, link: link)
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(r.opened ? .app(VSCode.bundle, exact: r.exact) : .none) } }
             }
             return
         }

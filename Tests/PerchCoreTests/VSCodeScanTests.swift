@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import SQLite3
 @testable import PerchCore
 
 private final class VSCodeHome {
@@ -32,7 +33,6 @@ private final class VSCodeHome {
         try? FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-ago)], ofItemAtPath: u.path)
     }
 
-    /// Claude Code's lines, each with the entrypoint it was written from: "claude-vscode" in the extension, "cli" in a terminal.
     func claude(_ id: String, cwd: String, entrypoints: [String]) {
         let asked = "show refunds in the invoice export", said = "Refunds now go into the export as negative lines."
         let ts = ISO8601DateFormatter().string(from: now.addingTimeInterval(-60))
@@ -117,12 +117,43 @@ private final class VSCodeHome {
         #expect(!VSCode.holds(agent: "claude", transcriptEntrypoint: "cli", placesOff: []))
     }
 
-    @Test func entrypointFromTranscriptHead() {
-        let head = [
-            #"{"type":"queue-operation","operation":"enqueue","sessionId":"5db209c9"}"#,
-            #"{"type":"user","sessionId":"5db209c9","entrypoint":"claude-vscode","message":{"content":"run ls /tmp"}}"#,
+    @Test func lastEntrypointDecidesTheHold() {
+        let lines = [
+            #"{"type":"user","sessionId":"s","entrypoint":"claude-vscode","message":{"content":"start"}}"#,
+            #"{"type":"user","sessionId":"s","entrypoint":"cli","message":{"content":"resumed in a terminal"}}"#,
+            #"{"type":"queue-operation","operation":"enqueue","sessionId":"s"}"#,
         ].joined(separator: "\n")
-        #expect(VSCode.entrypoint(firstLines: head) == "claude-vscode")
-        #expect(VSCode.entrypoint(firstLines: #"{"type":"queue-operation"}"#) == nil)
+        #expect(VSCode.last("entrypoint", in: lines) == "cli")
+        #expect(VSCode.last("entrypoint", in: #"{"type":"queue-operation"}"#) == nil)
+    }
+
+    @Test func claudeExtensionOpensWhereItStarted() {
+        let h = VSCodeHome(), cwd = h.folder("code/billing"), sub = h.folder("code/billing/api")
+        let ts = ISO8601DateFormatter().string(from: h.now.addingTimeInterval(-60))
+        h.write(".claude/projects/-code-billing/cd.jsonl", [
+            #"{"type":"user","sessionId":"cd","cwd":"\#(cwd)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"content":"show refunds in the invoice export"}}"#,
+            #"{"type":"assistant","sessionId":"cd","cwd":"\#(sub)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/x/export.ts"}}]}}"#,
+            #"{"type":"user","sessionId":"cd","cwd":"\#(sub)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
+            #"{"type":"assistant","sessionId":"cd","cwd":"\#(sub)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Refunds now go into the export as negative lines."}]}}"#,
+        ])
+        #expect(h.scanner.claude(limit: 15, now: h.now).first?.project.cwd == cwd)
+    }
+
+    @Test func windowTitleNamesTheFolderAsAWholePart() {
+        #expect(VSCode.shows(title: "dre-15901-reevaluation", folder: "dre-15901-reevaluation"))
+        #expect(VSCode.shows(title: "export.ts \u{2014} billing", folder: "billing"))
+        #expect(!VSCode.shows(title: "perch-notes", folder: "perch"))
+        #expect(!VSCode.shows(title: "billing.md \u{2014} notes", folder: "billing"))
+    }
+
+    @Test func linksVSCodeOpensWithoutAsking() throws {
+        let h = VSCodeHome(), db = h.url.appendingPathComponent("state.vscdb")
+        var c: OpaquePointer?
+        sqlite3_open(db.path, &c)
+        sqlite3_exec(c, #"CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB); INSERT INTO ItemTable VALUES ('extensionUrlHandler.confirmedExtensions', '["openai.chatgpt"]');"#, nil, nil, nil)
+        sqlite3_close(c)
+        #expect(VSCode.opensWithoutAsking(agent: "codex", state: db))
+        #expect(!VSCode.opensWithoutAsking(agent: "claude", state: db))
+        #expect(!VSCode.opensWithoutAsking(agent: "codex", state: h.url.appendingPathComponent("none.vscdb")))
     }
 }

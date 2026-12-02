@@ -47,7 +47,6 @@ public struct Project: Identifiable, Equatable, Sendable {
     public var waiting = false
     /// Conductor's id for the workspace the session lives in. When set, Pick up opens it in Conductor.
     public var conductor: String?
-    /// Runs in VS Code's Claude Code or Codex extension. Pick up opens it there.
     public var vscode = false
     /// Started in a terminal (Claude Code or Codex on the command line), not in an app. Pick up goes back to its tab.
     public var terminal = false

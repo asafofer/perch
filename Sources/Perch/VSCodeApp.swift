@@ -2,32 +2,43 @@ import AppKit
 import ApplicationServices
 import PerchCore
 
-/// A session in VS Code's Claude Code or Codex extension: its folder's window first, then the extension's link to the session,
-/// which VS Code hands to the window in front ([spike](../../docs/spikes/vscode.md)).
+/// VS Code hands an extension's link to the window in front, so the session's folder comes first ([spike](../../docs/spikes/vscode.md)).
 enum VSCodeApp {
-    /// True once the link was sent. Blocks while VS Code opens the folder.
-    nonisolated static func open(folder: String, link: URL?) -> Bool {
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: VSCode.bundle) else { return false }
+    /// `exact` only when the chat surely has the cursor: a window already open on its folder, and no "Allow ... URI?" dialog.
+    nonisolated static func open(folder: String, agent: String, link: URL?) -> (opened: Bool, exact: Bool) {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: VSCode.bundle) else { return (false, false) }
+        let name = URL(fileURLWithPath: folder).lastPathComponent
+        let wasOpen = windowTitles().contains { VSCode.shows(title: $0, folder: name) }
         let config = NSWorkspace.OpenConfiguration(); config.activates = true
         NSWorkspace.shared.open([URL(fileURLWithPath: folder)], withApplicationAt: app, configuration: config)
-        guard let link else { return false }
-        waitForWindow(named: URL(fileURLWithPath: folder).lastPathComponent)
-        NSWorkspace.shared.open(link)
-        return true
+        guard let link else { return (true, false) }
+        let shown = waitForWindow(named: name)
+        guard shown || !AXIsProcessTrusted() else { return (true, false) }
+        NSWorkspace.shared.open([link], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        let state = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Code/User/globalStorage/state.vscdb")
+        return (true, shown && wasOpen && VSCode.opensWithoutAsking(agent: agent, state: state))
     }
 
-    /// Until VS Code is in front with a window whose title names the folder; without Accessibility, a moment for it to come up.
-    nonisolated private static func waitForWindow(named name: String) {
-        guard AXIsProcessTrusted() else { Thread.sleep(forTimeInterval: 2); return }
+    nonisolated private static func windowTitles() -> [String] {
+        guard AXIsProcessTrusted(), let running = NSRunningApplication.runningApplications(withBundleIdentifier: VSCode.bundle).first else { return [] }
+        let ax = AXUIElementCreateApplication(running.processIdentifier)
+        AXUIElementSetMessagingTimeout(ax, 1)
+        let windows = ConductorApp.attr(ax, kAXWindowsAttribute) as? [AXUIElement] ?? []
+        return windows.compactMap { ConductorApp.attr($0, kAXTitleAttribute) as? String }
+    }
+
+    nonisolated private static func waitForWindow(named name: String) -> Bool {
+        guard AXIsProcessTrusted() else { Thread.sleep(forTimeInterval: 2); return false }
         let deadline = Date().addingTimeInterval(6)
         while Date() < deadline {
             if let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == VSCode.bundle {
                 let ax = AXUIElementCreateApplication(front.processIdentifier)
                 AXUIElementSetMessagingTimeout(ax, 1)
                 if let window = ConductorApp.attr(ax, kAXFocusedWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID(),
-                   (ConductorApp.attr(window as! AXUIElement, kAXTitleAttribute) as? String)?.contains(name) == true { return }
+                   let title = ConductorApp.attr(window as! AXUIElement, kAXTitleAttribute) as? String, VSCode.shows(title: title, folder: name) { return true }
             }
             Thread.sleep(forTimeInterval: 0.2)
         }
+        return false
     }
 }

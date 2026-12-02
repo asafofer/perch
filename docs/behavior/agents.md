@@ -74,7 +74,7 @@ OpenCode, pi, Oh My Pi and Muse as sources (Cursor, an app like Claude and Codex
 
 - VS Code's Claude Code and Codex extensions write ordinary transcripts: Claude's lines say `entrypoint: claude-vscode`, Codex's `session_meta` says `originator: codex_vscode` (the Codex app also says `source: vscode`, so the originator is what tells them apart). `SessionScanner.claude` and `codex` mark them `Project.vscode`; a Conductor workspace wins over it, and a Claude session resumed in a terminal (its last lines `cli`) is a terminal session. Small talk is dropped, as for the apps.
 - A row carries VS Code's icon with the agent as a badge (`opens: "vscode"`).
-- Pick up (`VSCodeApp.open`) opens the session's folder in VS Code, waits for a window titled with it, then opens the extension's link (`VSCode.link`): `vscode://anthropic.claude-code/open?session=<id>` or `vscode://openai.chatgpt/local/<id>`. The chat box has the cursor afterwards, so a reply is typed and sent.
+- Pick up (`VSCodeApp.open`) opens the session's folder in VS Code, waits for a window titled with it, then opens the extension's link (`VSCode.link`): `vscode://anthropic.claude-code/open?session=<id>` or `vscode://openai.chatgpt/local/<id>`. A reply is typed and sent only when the chat surely has the cursor: a window was already open on that folder and VS Code no longer asks before the extension's link (`extensionUrlHandler.confirmedExtensions` in VS Code's `state.vscdb`); otherwise it stays on the clipboard. A Claude session opens in the folder it started in, not the last `cd`.
 - With VS Code in front, any of its extension chats may be the one you are in (`youAreIn`); its own terminal is told apart like any terminal's.
 - Evidence and versions: [the spike](../spikes/vscode.md).
 

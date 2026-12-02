@@ -114,6 +114,18 @@ public final class SessionScanner: @unchecked Sendable {
         return d
     }
 
+    private var startFolders: [String: String] = [:]
+    private func startFolder(_ url: URL) -> String? {
+        lock.lock(); let hit = startFolders[url.path]; lock.unlock()
+        if let hit { return hit }
+        guard let h = FileHandle(forReadingAtPath: url.path) else { return nil }
+        defer { try? h.close() }
+        guard let data = try? h.read(upToCount: 65_536), let end = data.lastIndex(of: 0x0A),
+              let cwd = VSCode.first("cwd", in: String(decoding: data[..<end], as: UTF8.self)) else { return nil }
+        lock.lock(); startFolders[url.path] = cwd; lock.unlock()
+        return cwd
+    }
+
     private func cachedHead(_ url: URL, lines: Int = 1, parse: ([String]) -> SessionDigest = CodexTranscript.digest) -> SessionDigest? {
         lock.lock(); let hit = headCache[url.path]; lock.unlock()
         if let hit { return hit }
@@ -177,8 +189,12 @@ public final class SessionScanner: @unchecked Sendable {
         for t in terminal {
             guard fromTerminal < limit else { break }
             guard var digest = cachedDigest(t.url, mtime: t.mtime, parse: TranscriptParser.digest), digest.lastTimestamp != nil,
-                  [nil, "cli", "claude-vscode"].contains(digest.entrypoint), let cwd = digest.cwd, usable(cwd) else { continue }
+                  [nil, "cli", "claude-vscode"].contains(digest.entrypoint), let lastCwd = digest.cwd else { continue }
             let vscode = digest.entrypoint == "claude-vscode"
+            // VS Code's window is the folder it started in; the transcript's last cwd follows every `cd`.
+            let cwd = vscode ? startFolder(t.url) ?? lastCwd : lastCwd
+            guard usable(cwd) else { continue }
+            digest.cwd = cwd
             let chat = Recap.isTrivial(digest)   // kept, marked: the app lists it only while its agent runs
             if vscode && chat { continue }
             digest.repoName = cachedRepo(cwd)
