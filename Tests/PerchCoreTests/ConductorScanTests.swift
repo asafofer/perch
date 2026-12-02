@@ -69,10 +69,10 @@ private final class ConductorHome {
     }
 
     /// What Codex leaves for a Conductor thread: the SDK's originator, `vscode` as its source.
-    func codexRollout(_ id: String, cwd: String, ago: TimeInterval = 60) {
+    func codexRollout(_ id: String, cwd: String, ago: TimeInterval = 60, originator: String = "codex_sdk_ts") {
         let ts = ISO8601DateFormatter().string(from: now.addingTimeInterval(-ago))
         let lines = [
-            #"{"type":"session_meta","payload":{"id":"\#(id)","cwd":"\#(cwd)","originator":"codex_sdk_ts","source":"vscode"}}"#,
+            #"{"type":"session_meta","payload":{"id":"\#(id)","cwd":"\#(cwd)","originator":"\#(originator)","source":"vscode"}}"#,
             #"{"timestamp":"\#(ts)","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<system_instruction>\nYou are working inside Conductor.\n</system_instruction>"}]}}"#,
             #"{"timestamp":"\#(ts)","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"rewrite the install guide so setup comes first"}]}}"#,
             #"{"timestamp":"\#(ts)","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{}"}}"#,
@@ -83,6 +83,15 @@ private final class ConductorHome {
 }
 
 @Suite struct ConductorScanTests {
+    @Test func conductorWinsOverVSCode() {
+        let h = ConductorHome()
+        let cwd = h.workspace("ws-2", session: "thr", agent: "codex")
+        h.codexRollout("thr", cwd: cwd, originator: "codex_vscode")
+        let p = h.scanner.codex(limit: 15, now: h.now).first?.project
+        #expect(p?.conductor == "ws-2")
+        #expect(p?.vscode == false)
+    }
+
     @Test func aWorkspaceSessionGetsARowThatOpensInConductor() {
         let h = ConductorHome()
         let cwd = h.workspace("ws-1", session: "abc", title: "Hero spacing")

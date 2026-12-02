@@ -1,0 +1,106 @@
+import Testing
+import Foundation
+@testable import PerchCore
+
+private final class VSCodeHome {
+    let url: URL
+    let now = Date()
+    init() {
+        url = FileManager.default.temporaryDirectory.appendingPathComponent("perch-vscode-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+    deinit { try? FileManager.default.removeItem(at: url) }
+
+    var scanner: SessionScanner {
+        let none = url.appendingPathComponent("none")
+        let s = SessionScanner(home: url, desktop: DesktopSessions(root: none), conductor: ConductorSessions(database: none))
+        s.usable = { FileManager.default.fileExists(atPath: $0) }
+        s.lookUpGit = { _ in nil }; s.lookUpBranch = { _ in nil }; s.lookUpRepo = { _ in nil }
+        return s
+    }
+
+    @discardableResult func folder(_ path: String) -> String {
+        let u = url.appendingPathComponent(path)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u.path
+    }
+
+    func write(_ path: String, _ lines: [String], ago: TimeInterval = 60) {
+        let u = url.appendingPathComponent(path)
+        try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? (lines.joined(separator: "\n") + "\n").data(using: .utf8)!.write(to: u)
+        try? FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-ago)], ofItemAtPath: u.path)
+    }
+
+    /// Claude Code's lines, each with the entrypoint it was written from: "claude-vscode" in the extension, "cli" in a terminal.
+    func claude(_ id: String, cwd: String, entrypoints: [String]) {
+        let asked = "show refunds in the invoice export", said = "Refunds now go into the export as negative lines."
+        let ts = ISO8601DateFormatter().string(from: now.addingTimeInterval(-60))
+        let e = entrypoints + Array(repeating: entrypoints.last ?? "claude-vscode", count: max(0, 4 - entrypoints.count))
+        write(".claude/projects/\(String(cwd.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }))/\(id).jsonl", [
+            #"{"type":"user","sessionId":"\#(id)","cwd":"\#(cwd)","entrypoint":"\#(e[0])","timestamp":"\#(ts)","message":{"content":"\#(asked)"}}"#,
+            #"{"type":"assistant","sessionId":"\#(id)","cwd":"\#(cwd)","entrypoint":"\#(e[1])","timestamp":"\#(ts)","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/x/export.ts"}}]}}"#,
+            #"{"type":"user","sessionId":"\#(id)","cwd":"\#(cwd)","entrypoint":"\#(e[2])","timestamp":"\#(ts)","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
+            #"{"type":"assistant","sessionId":"\#(id)","cwd":"\#(cwd)","entrypoint":"\#(e[3])","timestamp":"\#(ts)","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"\#(said)"}]}}"#,
+        ])
+    }
+
+    func codex(_ id: String, cwd: String, originator: String) {
+        let ts = ISO8601DateFormatter().string(from: now.addingTimeInterval(-60))
+        write(".codex/sessions/2026/12/02/rollout-\(id).jsonl", [
+            #"{"type":"session_meta","payload":{"id":"\#(id)","cwd":"\#(cwd)","originator":"\#(originator)","source":"vscode"}}"#,
+            #"{"timestamp":"\#(ts)","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"send an email for each refund"}]}}"#,
+            #"{"timestamp":"\#(ts)","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{}"}}"#,
+            #"{"timestamp":"\#(ts)","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"The refund email template is in place."}]}}"#,
+        ])
+    }
+}
+
+@Suite struct VSCodeScanTests {
+    @Test func claudeExtensionSessionIsListedForVSCode() {
+        let h = VSCodeHome(), cwd = h.folder("code/billing")
+        h.claude("5db209c9", cwd: cwd, entrypoints: ["claude-vscode"])
+        let found = h.scanner.claude(limit: 15, now: h.now).map(\.project)
+        #expect(found.map(\.sessionId) == ["5db209c9"])
+        #expect(found.first?.vscode == true)
+        #expect(found.first?.terminal == false)
+    }
+
+    @Test func claudeExtensionSmallTalkIsDropped() {
+        let h = VSCodeHome(), cwd = h.folder("code/billing")
+        let ts = ISO8601DateFormatter().string(from: h.now.addingTimeInterval(-60))
+        h.write(".claude/projects/-code-billing/hello.jsonl", [
+            #"{"type":"user","sessionId":"hello","cwd":"\#(cwd)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"content":"hello"}}"#,
+            #"{"type":"assistant","sessionId":"hello","cwd":"\#(cwd)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Hi! What can I help you with today?"}]}}"#,
+        ])
+        #expect(h.scanner.claude(limit: 15, now: h.now).isEmpty)
+    }
+
+    @Test func claudeExtensionResumedInTerminalIsTerminal() {
+        let h = VSCodeHome(), cwd = h.folder("code/billing")
+        h.claude("moved", cwd: cwd, entrypoints: ["claude-vscode", "claude-vscode", "cli", "cli"])
+        let p = h.scanner.claude(limit: 15, now: h.now).first?.project
+        #expect(p?.terminal == true)
+        #expect(p?.vscode == false)
+    }
+
+    @Test func codexExtensionThreadIsVSCodesNotTheApps() {
+        let h = VSCodeHome(), cwd = h.folder("code/billing")
+        h.codex("ext", cwd: cwd, originator: "codex_vscode")
+        h.codex("app", cwd: cwd, originator: "Codex Desktop")
+        let found = Dictionary(uniqueKeysWithValues: h.scanner.codex(limit: 15, now: h.now).map { ($0.project.sessionId ?? "", $0.project) })
+        #expect(found["ext"]?.vscode == true)
+        #expect(found["ext"]?.terminal == false)
+        #expect(found["app"]?.vscode == false)
+    }
+
+    @Test func placeSwitchHidesVSCodeSessionsOnlyWhenOff() {
+        var ext = Project(id: "a", name: "billing", branch: nil, away: "", at: "", headline: "", context: "", next: "", topic: "", app: "claude",
+                          agents: [], steps: [], sessionId: "a", cwd: "/code/billing")
+        ext.vscode = true
+        var term = ext; term.vscode = false; term.terminal = true
+        #expect(PlaceSwitch.hides(ext, kind: nil, off: ["vscode"]))
+        #expect(!PlaceSwitch.hides(ext, kind: nil, off: ["tmux"]))
+        #expect(!PlaceSwitch.hides(term, kind: nil, off: ["vscode"]))
+    }
+}

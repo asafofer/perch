@@ -177,13 +177,15 @@ public final class SessionScanner: @unchecked Sendable {
         for t in terminal {
             guard fromTerminal < limit else { break }
             guard var digest = cachedDigest(t.url, mtime: t.mtime, parse: TranscriptParser.digest), digest.lastTimestamp != nil,
-                  digest.entrypoint == nil || digest.entrypoint == "cli", let cwd = digest.cwd, usable(cwd) else { continue }
+                  [nil, "cli", "claude-vscode"].contains(digest.entrypoint), let cwd = digest.cwd, usable(cwd) else { continue }
+            let vscode = digest.entrypoint == "claude-vscode"
             let chat = Recap.isTrivial(digest)   // kept, marked: the app lists it only while its agent runs
+            if vscode && chat { continue }
             digest.repoName = cachedRepo(cwd)
             let git = cachedGit(cwd).info
             Self.heardFrom(helpersOf: t.url, &digest)
             if var p = Recap.project(digest: digest, git: git, now: now, quietFor: now.timeIntervalSince(t.mtime)), let last = digest.lastTimestamp {
-                p.terminal = true; p.startedAt = Self.created(t.url); p.smallTalk = chat
+                p.terminal = !vscode; p.vscode = vscode; p.startedAt = Self.created(t.url); p.smallTalk = chat
                 p.prs = PullRequestScan.requests(PullRequestScan.created(in: t.url))
                 out.append((p, digest, git, last)); if chat { chats += 1 } else { fromTerminal += 1 }
             }
@@ -326,6 +328,7 @@ public final class SessionScanner: @unchecked Sendable {
             digest.branch = cg.branch
             if var p = Recap.project(digest: digest, git: git, now: now, desktopSessionId: nil, agent: .codex, quietFor: now.timeIntervalSince(item.mtime), conductor: workspace?.workspaceId), let last = digest.lastTimestamp {
                 p.terminal = head.entrypoint == "cli"   // the Codex CLI in a terminal, not the Codex app
+                p.vscode = workspace == nil && head.entrypoint == "codex_vscode"
                 p.startedAt = Self.created(item.url); p.smallTalk = chat
                 p.prs = PullRequestScan.requests(PullRequestScan.created(in: item.url))
                 out.append((p, digest, git, last)); if !chat { real += 1 }
