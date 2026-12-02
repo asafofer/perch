@@ -330,7 +330,12 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
             case .some(.none): return ([], [])
             default: return ([], all)
             }
-        case Restorer.codexApp: return ([], Focus.inCodexApp(projects.filter { $0.conductor == nil }))
+        case Restorer.codexApp: return ([], Focus.inCodexApp(projects.filter { $0.conductor == nil && !$0.vscode }))
+        case VSCode.bundle:
+            // Which extension chat its window shows cannot be read: any of them may be the one in front.
+            let r = Focus.inTerminal(projects, app: bid, looking: focus.fresh(for: bid)?.looking ?? .cannotTell)
+            traceFocus(bid, r)
+            return (r.sure, r.maybe.union(projects.filter(\.vscode).map(\.id)))
         case Restorer.grokBotApp:
             let bots = Focus.inGrokBot(projects)
             if ProcessInfo.processInfo.environment["PERCH_TRACE"] != nil {
