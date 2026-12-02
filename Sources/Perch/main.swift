@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if pulls.mode == .checks { _ = provider.parkedProjects(); Thread.sleep(forTimeInterval: 10) }
             print("pull requests: \(pulls.mode.rawValue) (GitHub CLI: \(pulls.availability.map { "\($0)" } ?? "not asked"))")
             for p in provider.parkedProjects() {
-                let opens = p.conductor != nil ? "Conductor, workspace \(p.conductor ?? "?")" : p.terminal ? "\(p.via ?? Terminals.preferred)\(p.host.map { " (\($0))" } ?? ""): \(p.pid.map { "running, pid \($0)" } ?? Agent.of(p.app).resume(p.sessionId ?? "?"))"
+                let opens = p.conductor != nil ? "Conductor, workspace \(p.conductor ?? "?")" : p.vscode ? "VS Code, \(p.cwd ?? "?"): \(p.sessionId.flatMap { VSCode.link(agent: p.app, session: $0) }?.absoluteString ?? "?")" : p.terminal ? "\(p.via ?? Terminals.preferred)\(p.host.map { " (\($0))" } ?? ""): \(p.pid.map { "running, pid \($0)" } ?? Agent.of(p.app).resume(p.sessionId ?? "?"))"
                     : p.app == "codex" ? "codex://threads/\(p.sessionId ?? "?")" : Restorer.link(p)?.absoluteString ?? "?"
                 print("\(p.name) | \(p.branch ?? "-") | left \(p.at) (\(p.away) ago) | \(p.status.kind): \(p.status.text)")
                 print("   headline: \(p.headline)\n   context:  \(p.context)\n   next:     \(p.next)\n   opens:    \(opens)")

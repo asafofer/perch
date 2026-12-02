@@ -103,4 +103,10 @@ private final class VSCodeHome {
         #expect(!PlaceSwitch.hides(ext, kind: nil, off: ["tmux"]))
         #expect(!PlaceSwitch.hides(term, kind: nil, off: ["vscode"]))
     }
+
+    @Test func extensionLinks() {
+        #expect(VSCode.link(agent: "claude", session: "5db209c9-94cf-4023-b9f9-c61d2ad72ecf")?.absoluteString == "vscode://anthropic.claude-code/open?session=5db209c9-94cf-4023-b9f9-c61d2ad72ecf")
+        #expect(VSCode.link(agent: "codex", session: "01a23748-5c62-73d0-8d6e-04e3a8275292")?.absoluteString == "vscode://openai.chatgpt/local/01a23748-5c62-73d0-8d6e-04e3a8275292")
+        #expect(VSCode.link(agent: "pi", session: "x") == nil)
+    }
 }

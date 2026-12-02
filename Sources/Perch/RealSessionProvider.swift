@@ -144,7 +144,7 @@ enum Landing {
     case newTerminal(String, cwd: String, agent: String)
 }
 
-/// What "Pick up" does: Claude app sessions open in the Claude app, Codex threads in Codex, Conductor workspaces in Conductor, terminal sessions in their tab,
+/// What "Pick up" does: Claude app sessions open in the Claude app, Codex threads in Codex, Conductor workspaces in Conductor, VS Code extension sessions in VS Code, terminal sessions in their tab,
 /// herdr pane, cmux surface or agterm pane, or open again where they last ran.
 @MainActor
 enum Restorer {
@@ -186,6 +186,14 @@ enum Restorer {
             DispatchQueue.global(qos: .userInitiated).async {
                 let exact = ConductorApp.open(workspace: workspace, project: project)
                 DispatchQueue.main.async { MainActor.assumeIsolated { done(.app(conductorApp, exact: exact)) } }
+            }
+            return
+        }
+        if p.vscode, let cwd = p.cwd {
+            let link = p.sessionId.flatMap { VSCode.link(agent: p.app, session: $0) }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let sent = VSCodeApp.open(folder: cwd, link: link)
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(sent ? .app(VSCode.bundle, exact: false) : .none) } }
             }
             return
         }
