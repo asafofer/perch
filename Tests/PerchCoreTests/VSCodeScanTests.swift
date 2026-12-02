@@ -109,4 +109,20 @@ private final class VSCodeHome {
         #expect(VSCode.link(agent: "codex", session: "01a23748-5c62-73d0-8d6e-04e3a8275292")?.absoluteString == "vscode://openai.chatgpt/local/01a23748-5c62-73d0-8d6e-04e3a8275292")
         #expect(VSCode.link(agent: "pi", session: "x") == nil)
     }
+
+    @Test func holdsOnlyClaudeExtensionRequestsWhileVSCodeIsOn() {
+        #expect(VSCode.holds(agent: "claude", transcriptEntrypoint: "claude-vscode", placesOff: []))
+        #expect(!VSCode.holds(agent: "claude", transcriptEntrypoint: "claude-vscode", placesOff: ["vscode"]))
+        #expect(!VSCode.holds(agent: "codex", transcriptEntrypoint: "codex_vscode", placesOff: []))
+        #expect(!VSCode.holds(agent: "claude", transcriptEntrypoint: "cli", placesOff: []))
+    }
+
+    @Test func entrypointFromTranscriptHead() {
+        let head = [
+            #"{"type":"queue-operation","operation":"enqueue","sessionId":"5db209c9"}"#,
+            #"{"type":"user","sessionId":"5db209c9","entrypoint":"claude-vscode","message":{"content":"run ls /tmp"}}"#,
+        ].joined(separator: "\n")
+        #expect(VSCode.entrypoint(firstLines: head) == "claude-vscode")
+        #expect(VSCode.entrypoint(firstLines: #"{"type":"queue-operation"}"#) == nil)
+    }
 }

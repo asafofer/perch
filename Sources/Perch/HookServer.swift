@@ -82,6 +82,7 @@ final class HookServer: @unchecked Sendable {
         // session: those are answered at once, with no decision.
         // Perch's Oh My Pi extension asks beside omp's own picker in the same way.
         var alongside = event.agent == "opencode" || event.agent == "omp" || DesktopSessions.shared.index()[event.sessionId] != nil
+            || VSCode.holds(agent: event.agent, transcriptEntrypoint: entrypoint(of: body), placesOff: Prefs.placesOff)
         // The PreToolUse hook is not alongside the app's prompt: the prompt waits for it. So it is held only while you are
         // elsewhere, and only for as long as the notch keeps offering the question.
         if case .asks(let ask) = event.kind, ask.viaPreToolUse, alongside {
@@ -128,6 +129,18 @@ final class HookServer: @unchecked Sendable {
         }
         let sent = event
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.onEvent?(sent) } }
+    }
+
+    private var entrypoints: [String: String] = [:]
+    /// Where the hook's session was started (its transcript's entrypoint), read once per transcript.
+    private func entrypoint(of body: Data) -> String? {
+        guard let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let path = o["transcript_path"] as? String else { return nil }
+        if let known = entrypoints[path] { return known }
+        guard let h = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? h.close() }
+        let e = VSCode.entrypoint(firstLines: String(decoding: h.readData(ofLength: 16_384), as: UTF8.self))
+        if let e { entrypoints[path] = e }
+        return e
     }
 
     /// Request path, body and headers (names in lowercase) of a small HTTP POST. Nil when it is not one.
