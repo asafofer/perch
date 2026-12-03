@@ -78,12 +78,12 @@ public enum VSCode {
         }
     }
 
-    /// Session id and editor. A session stays while its transcript is recent enough for the scan to list it, however long
-    /// Perch was not running; nil when nothing changed. What cannot be read is kept.
-    public static func noting(editor: String, of session: String, in list: [[String]], listable: () -> Set<String>) -> [[String]]? {
+    /// Session id and editor. A session stays while its transcript is on disk, since an old one can be resumed while Perch
+    /// is not running; nil when nothing changed. When the transcripts cannot all be read, every session stays.
+    public static func noting(editor: String, of session: String, in list: [[String]], existing: () -> Set<String>?) -> [[String]]? {
         if list.contains(where: { $0.first == session && $0.count >= 2 && $0[1] == editor }) { return nil }
-        let keep = listable()
-        return list.filter { $0.first != session && (keep.isEmpty || keep.contains($0[0])) } + [[session, editor]]
+        let keep = existing()
+        return list.filter { e in e.first != session && (keep?.contains(e[0]) ?? true) } + [[session, editor]]
     }
 
     /// Until you tick "Do not ask me again", VS Code asks before a link reaches the extension, and a typed reply would answer that.

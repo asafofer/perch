@@ -49,7 +49,7 @@ enum Prefs {
     }
     static func noteEditor(_ editor: String, of session: String) {
         let list = d.array(forKey: "editors") as? [[String]] ?? []
-        if let next = VSCode.noting(editor: editor, of: session, in: list, listable: { SessionScanner().listable() }) { d.set(next, forKey: "editors") }
+        if let next = VSCode.noting(editor: editor, of: session, in: list, existing: { SessionScanner().transcriptIds() }) { d.set(next, forKey: "editors") }
     }
     /// Where each terminal session last ran, by session id: {"kind": "herdr", "socket", "session", "workspace", "bin"} or
     /// {"kind": "cmux"} or {"kind": "agterm"}. A session that stopped reopens there.

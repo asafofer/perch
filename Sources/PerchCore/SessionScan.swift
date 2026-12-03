@@ -315,19 +315,28 @@ public final class SessionScanner: @unchecked Sendable {
     }
 
     // MARK: Codex (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl)
-    /// Every Claude and Codex session whose transcript is recent enough to be listed.
-    public func listable(now: Date = Date()) -> Set<String> {
-        let fm = FileManager.default, cutoff = now.addingTimeInterval(-Double(maxAgeDays) * 86_400)
-        func entries(_ url: URL) -> [URL] { (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [] }
-        func recent(_ f: URL) -> Bool { f.pathExtension == "jsonl" && (Self.mtime(f).map { $0 > cutoff } ?? false) }
-        var ids = Set<String>()
-        for dir in entries(home.appendingPathComponent(".claude/projects")) {
-            for f in entries(dir) where recent(f) { ids.insert(f.deletingPathExtension().lastPathComponent) }
+    /// Every Claude and Codex session with a transcript on disk, however old. Nil when a folder that is there cannot be read.
+    public func transcriptIds() -> Set<String>? {
+        let fm = FileManager.default
+        func entries(_ url: URL) -> [URL]? {
+            fm.fileExists(atPath: url.path) ? try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey]) : []
         }
-        for year in entries(home.appendingPathComponent(".codex/sessions")) {
-            for month in entries(year) { for day in entries(month) { for f in entries(day) where recent(f) {
-                ids.insert(String(f.deletingPathExtension().lastPathComponent.suffix(36)))
-            } } }
+        func folders(_ urls: [URL]) -> [URL] { urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true } }
+        var ids = Set<String>()
+        guard let projects = entries(home.appendingPathComponent(".claude/projects")) else { return nil }
+        for dir in folders(projects) {
+            guard let files = entries(dir) else { return nil }
+            for f in files where f.pathExtension == "jsonl" { ids.insert(f.deletingPathExtension().lastPathComponent) }
+        }
+        guard let years = entries(home.appendingPathComponent(".codex/sessions")) else { return nil }
+        for year in folders(years) { guard let months = entries(year) else { return nil }
+            for month in folders(months) { guard let days = entries(month) else { return nil }
+                for day in folders(days) { guard let files = entries(day) else { return nil }
+                    for f in files where f.lastPathComponent.hasPrefix("rollout-") {
+                        ids.insert(String(f.lastPathComponent.split(separator: ".")[0].suffix(36)))
+                    }
+                }
+            }
         }
         return ids
     }

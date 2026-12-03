@@ -192,20 +192,26 @@ private final class VSCodeHome {
         #expect(VSCode.sharesItsName(folder: "/code/other app", workspaceStorage: storage))
     }
 
-    @Test func editorsAreKeptWhileTheTranscriptCanBeListed() {
+    @Test func editorsAreKeptWhileTheTranscriptExists() throws {
         let h = VSCodeHome(), day = 86_400.0, cursor = "com.todesktop.230313mzl4w4u92", dir = h.folder("billing")
-        let fresh = "019a0000-0000-7000-8000-000000000001", stale = "019a0000-0000-7000-8000-000000000002"
+        let codexId = "019a0000-0000-7000-8000-000000000001"
         h.claude("quiet", cwd: dir, entrypoints: ["claude-vscode"], ago: 3 * day)
-        h.claude("gone", cwd: dir, entrypoints: ["claude-vscode"], ago: 20 * day)
-        h.codex(fresh, cwd: dir, originator: "codex_vscode", ago: day)
-        h.codex(stale, cwd: dir, originator: "codex_vscode", ago: 20 * day)
-        let listable = h.scanner.listable(now: h.now)
-        #expect(listable == ["quiet", fresh])
-        let list = [["quiet", cursor, "0"], ["gone", cursor], [fresh, cursor], [stale, cursor]]
-        #expect(VSCode.noting(editor: VSCode.bundle, of: "new", in: list, listable: { listable })
-            == [["quiet", cursor, "0"], [fresh, cursor], ["new", VSCode.bundle]])
-        #expect(VSCode.noting(editor: cursor, of: "quiet", in: list, listable: { [] }) == nil)
-        #expect(VSCode.noting(editor: VSCode.bundle, of: "quiet", in: list, listable: { [] }) == [["gone", cursor], [fresh, cursor], [stale, cursor], ["quiet", VSCode.bundle]])
+        h.claude("stale", cwd: dir, entrypoints: ["claude-vscode"], ago: 40 * day)
+        h.codex(codexId, cwd: dir, originator: "codex_vscode", ago: 40 * day)
+        h.write(".claude/projects/.DS_Store", [""]); h.write(".codex/sessions/.DS_Store", [""])
+        let ids = try #require(h.scanner.transcriptIds())
+        #expect(ids == ["quiet", "stale", codexId])
+        let list = [["quiet", cursor, "0"], ["stale", cursor], [codexId, cursor], ["deleted", cursor]]
+        #expect(VSCode.noting(editor: VSCode.bundle, of: "new", in: list, existing: { ids })
+            == [["quiet", cursor, "0"], ["stale", cursor], [codexId, cursor], ["new", VSCode.bundle]])
+        #expect(VSCode.noting(editor: cursor, of: "quiet", in: list, existing: { nil }) == nil)
+        #expect(VSCode.noting(editor: VSCode.bundle, of: "quiet", in: list, existing: { nil }) == [["stale", cursor], [codexId, cursor], ["deleted", cursor], ["quiet", VSCode.bundle]])
+        let locked = h.url.appendingPathComponent(".claude/projects/locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        #expect(h.scanner.transcriptIds() == nil)
+        #expect(VSCodeHome().scanner.transcriptIds() == [])
     }
 
     @Test func theLatestEntrypointIsReadFromARecordOfAnySize() {
