@@ -315,6 +315,23 @@ public final class SessionScanner: @unchecked Sendable {
     }
 
     // MARK: Codex (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl)
+    /// Every Claude and Codex session whose transcript is recent enough to be listed.
+    public func listable(now: Date = Date()) -> Set<String> {
+        let fm = FileManager.default, cutoff = now.addingTimeInterval(-Double(maxAgeDays) * 86_400)
+        func entries(_ url: URL) -> [URL] { (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [] }
+        func recent(_ f: URL) -> Bool { f.pathExtension == "jsonl" && (Self.mtime(f).map { $0 > cutoff } ?? false) }
+        var ids = Set<String>()
+        for dir in entries(home.appendingPathComponent(".claude/projects")) {
+            for f in entries(dir) where recent(f) { ids.insert(f.deletingPathExtension().lastPathComponent) }
+        }
+        for year in entries(home.appendingPathComponent(".codex/sessions")) {
+            for month in entries(year) { for day in entries(month) { for f in entries(day) where recent(f) {
+                ids.insert(String(f.deletingPathExtension().lastPathComponent.suffix(36)))
+            } } }
+        }
+        return ids
+    }
+
     public func codex(limit: Int, now: Date = Date(), showsVSCode: (String) -> Bool = { _ in true }) -> [Found] {
         let fm = FileManager.default
         let root = home.appendingPathComponent(".codex")

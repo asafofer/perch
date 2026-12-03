@@ -192,17 +192,20 @@ private final class VSCodeHome {
         #expect(VSCode.sharesItsName(folder: "/code/other app", workspaceStorage: storage))
     }
 
-    @Test func editorsAreKeptWhileTheScanCouldListTheSession() {
-        let now = Date(), day = 86_400.0, keep = 15 * day, cursor = "com.todesktop.230313mzl4w4u92"
-        func at(_ ago: TimeInterval) -> String { String(Int(now.timeIntervalSince1970 - ago)) }
-        let busy = [["old", cursor, at(10 * day)]] + (0..<500).map { ["s\($0)", VSCode.bundle, at(60)] }
-        let after = VSCode.noting(editor: VSCode.bundle, of: "new", at: now, in: busy, keepFor: keep) ?? []
-        #expect(after.contains(["old", cursor, at(10 * day)]))
-        #expect(after.count == 502)
-        #expect(VSCode.noting(editor: VSCode.bundle, of: "new", at: now, in: [["gone", cursor, at(16 * day)]], keepFor: keep) == [["new", VSCode.bundle, at(0)]])
-        #expect(VSCode.noting(editor: cursor, of: "s", at: now, in: [["s", cursor, at(60)]], keepFor: keep) == nil)
-        #expect(VSCode.noting(editor: cursor, of: "s", at: now, in: [["s", cursor, at(7200)]], keepFor: keep) == [["s", cursor, at(0)]])
-        #expect(VSCode.noting(editor: VSCode.bundle, of: "s", at: now, in: [["s", cursor, at(60)]], keepFor: keep) == [["s", VSCode.bundle, at(0)]])
+    @Test func editorsAreKeptWhileTheTranscriptCanBeListed() {
+        let h = VSCodeHome(), day = 86_400.0, cursor = "com.todesktop.230313mzl4w4u92", dir = h.folder("billing")
+        let fresh = "019a0000-0000-7000-8000-000000000001", stale = "019a0000-0000-7000-8000-000000000002"
+        h.claude("quiet", cwd: dir, entrypoints: ["claude-vscode"], ago: 3 * day)
+        h.claude("gone", cwd: dir, entrypoints: ["claude-vscode"], ago: 20 * day)
+        h.codex(fresh, cwd: dir, originator: "codex_vscode", ago: day)
+        h.codex(stale, cwd: dir, originator: "codex_vscode", ago: 20 * day)
+        let listable = h.scanner.listable(now: h.now)
+        #expect(listable == ["quiet", fresh])
+        let list = [["quiet", cursor, "0"], ["gone", cursor], [fresh, cursor], [stale, cursor]]
+        #expect(VSCode.noting(editor: VSCode.bundle, of: "new", in: list, listable: { listable })
+            == [["quiet", cursor, "0"], [fresh, cursor], ["new", VSCode.bundle]])
+        #expect(VSCode.noting(editor: cursor, of: "quiet", in: list, listable: { [] }) == nil)
+        #expect(VSCode.noting(editor: VSCode.bundle, of: "quiet", in: list, listable: { [] }) == [["gone", cursor], [fresh, cursor], [stale, cursor], ["quiet", VSCode.bundle]])
     }
 
     @Test func linksVSCodeOpensWithoutAsking() throws {

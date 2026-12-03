@@ -61,13 +61,12 @@ public enum VSCode {
         }
     }
 
-    /// Session id, editor and when a hook last came from it (seconds). A session stays while the scan could list it;
-    /// nil when nothing changed in the last hour, so a hook on every tool call does not write.
-    public static func noting(editor: String, of session: String, at now: Date, in list: [[String]], keepFor: TimeInterval) -> [[String]]? {
-        let t = now.timeIntervalSince1970
-        func seen(_ e: [String]) -> Double? { e.count == 3 ? Double(e[2]) : nil }
-        if let e = list.first(where: { $0.first == session }), e[1] == editor, let s = seen(e), t - s < 3600 { return nil }
-        return list.filter { $0.first != session && (seen($0).map { t - $0 < keepFor } ?? false) } + [[session, editor, String(Int(t))]]
+    /// Session id and editor. A session stays while its transcript is recent enough for the scan to list it, however long
+    /// Perch was not running; nil when nothing changed. What cannot be read is kept.
+    public static func noting(editor: String, of session: String, in list: [[String]], listable: () -> Set<String>) -> [[String]]? {
+        if list.contains(where: { $0.first == session && $0.count >= 2 && $0[1] == editor }) { return nil }
+        let keep = listable()
+        return list.filter { $0.first != session && (keep.isEmpty || keep.contains($0[0])) } + [[session, editor]]
     }
 
     /// Until you tick "Do not ask me again", VS Code asks before a link reaches the extension, and a typed reply would answer that.

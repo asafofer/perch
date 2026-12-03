@@ -43,17 +43,16 @@ enum Prefs {
     static var lastNewFolder: String? { get { d.string(forKey: "new.folder") } set { d.set(newValue, forKey: "new.folder") } }
     /// The terminal app you used most recently, so Pick up opens a closed terminal session there.
     static var lastTerminal: String? { get { d.string(forKey: "terminal.last") } set { d.set(newValue, forKey: "terminal.last") } }
-    /// Where each terminal session last ran, by session id: {"kind": "herdr", "socket", "session", "workspace", "bin"} or
-    /// {"kind": "cmux"} or {"kind": "agterm"}. A session that stopped reopens there.
     /// The editor (a bundle id) whose extension runs a session, seen through its hooks: Cursor runs the same extensions as VS Code.
     static var editors: [String: String] {
         Dictionary((d.array(forKey: "editors") as? [[String]] ?? []).compactMap { $0.count >= 2 ? ($0[0], $0[1]) : nil }, uniquingKeysWith: { _, b in b })
     }
-    /// Kept a day past the scan's 14 days (`SessionScanner.maxAgeDays`), so a session the list can show keeps its editor.
     static func noteEditor(_ editor: String, of session: String) {
         let list = d.array(forKey: "editors") as? [[String]] ?? []
-        if let next = VSCode.noting(editor: editor, of: session, at: Date(), in: list, keepFor: 15 * 86_400) { d.set(next, forKey: "editors") }
+        if let next = VSCode.noting(editor: editor, of: session, in: list, listable: { SessionScanner().listable() }) { d.set(next, forKey: "editors") }
     }
+    /// Where each terminal session last ran, by session id: {"kind": "herdr", "socket", "session", "workspace", "bin"} or
+    /// {"kind": "cmux"} or {"kind": "agterm"}. A session that stopped reopens there.
     static var places: [String: [String: String]] {
         get { d.dictionary(forKey: "places") as? [String: [String: String]] ?? [:] }
         set { d.set(newValue, forKey: "places") }
