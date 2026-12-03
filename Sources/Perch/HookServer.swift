@@ -18,6 +18,8 @@ final class HookServer: @unchecked Sendable {
     private var held: [String: (fd: Int32, watch: DispatchSourceRead)] = [:]
     /// Questions held by PreToolUse: checked every second, and let go after their time.
     private var timers: [String: DispatchSourceTimer] = [:]
+    /// Requests held because their session runs in VS Code: switching VS Code off lets them go, listed or not.
+    private var heldInVSCode: Set<String> = []
 
     func start() {
         let path = HookInstaller.socket.path
@@ -44,6 +46,7 @@ final class HookServer: @unchecked Sendable {
     /// thread, whether it reached the hook: false when it came too late (answered in the app, or let go).
     func answer(_ askId: String, with body: Data, done: (@MainActor (Bool) -> Void)? = nil) {
         queue.async { [weak self] in
+            self?.heldInVSCode.remove(askId)
             guard let self, let h = self.held.removeValue(forKey: askId) else {
                 Self.trace("answer for \(askId.prefix(8)) came too late: no longer held")
                 if let done { DispatchQueue.main.async { MainActor.assumeIsolated { done(false) } } }
@@ -56,6 +59,14 @@ final class HookServer: @unchecked Sendable {
         }
     }
     func release(_ askId: String) { answer(askId, with: Data()) }
+    func releaseVSCode(_ done: @escaping @MainActor ([String]) -> Void) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            let ids = Array(self.heldInVSCode); self.heldInVSCode = []
+            ids.forEach(self.release)
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(ids) } }
+        }
+    }
 
     /// A PreToolUse hold that has run its time, or that you walked in on: the agent's own prompt shows, and the card stops offering the answer.
     private func letGo(_ id: String) {
@@ -83,8 +94,9 @@ final class HookServer: @unchecked Sendable {
         // OpenCode's. Anywhere else (a terminal, `claude -p`) the prompt waits for the hook, so holding it would freeze the
         // session: those are answered at once, with no decision.
         // Perch's Oh My Pi extension asks beside omp's own picker in the same way.
-        var alongside = event.agent == "opencode" || event.agent == "omp" || DesktopSessions.shared.index()[event.sessionId] != nil
-            || (event.agent == Agent.claude.id && { if case .asks = event.kind { return true }; return false }() && VSCode.holds(agent: event.agent, transcriptEntrypoint: Self.lastEntrypoint(of: body), editor: editor, placesOff: Prefs.placesOff))
+        let inVSCode = event.agent == Agent.claude.id && { if case .asks = event.kind { return true }; return false }()
+            && VSCode.holds(agent: event.agent, transcriptEntrypoint: Self.lastEntrypoint(of: body), editor: editor, placesOff: Prefs.placesOff)
+        var alongside = event.agent == "opencode" || event.agent == "omp" || DesktopSessions.shared.index()[event.sessionId] != nil || inVSCode
         // The PreToolUse hook is not alongside the app's prompt: the prompt waits for it. So it is held only while you are
         // elsewhere, and only for as long as the notch keeps offering the question.
         if case .asks(let ask) = event.kind, ask.viaPreToolUse, alongside {
@@ -104,6 +116,7 @@ final class HookServer: @unchecked Sendable {
                 }
             }
             held[id] = (c, watch)
+            if inVSCode { heldInVSCode.insert(id) }
             watch.resume()
             if ask.viaPreToolUse {
                 let sid = event.sessionId, until = Date().addingTimeInterval(TimeInterval(9 + Prefs.questionSeconds))

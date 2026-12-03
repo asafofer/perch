@@ -1399,10 +1399,13 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
                 var off = Prefs.placesOff
                 if on { off.remove(id) } else { off.insert(id) }
                 Prefs.placesOff = off
-                // Off means nothing held there: the agent's own prompt takes over.
-                for p in base where !on && RealSessionProvider.inPlaceOff(p, off: off) {
-                    let sid = p.sessionId ?? p.id
-                    for a in live[sid]?.asks ?? [] { hookServer.release(a.id); live[sid]?.settle(a.id, at: Date()) }
+                // Off means nothing held there: the agent's own prompt takes over. VS Code is the only place Perch holds requests in.
+                if !on && id == "vscode" {
+                    hookServer.releaseVSCode { [weak self] ids in
+                        guard let self else { return }
+                        for a in ids { for sid in self.live.keys { self.live[sid]?.settle(a, at: Date()) } }
+                        self.push()
+                    }
                 }
                 refreshProjects(); push()
             } else if let id = body["id"] as? String, let on = body["enabled"] as? Bool {
