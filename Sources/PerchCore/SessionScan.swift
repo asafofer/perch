@@ -319,7 +319,9 @@ public final class SessionScanner: @unchecked Sendable {
     public func transcriptIds() -> Set<String>? {
         let fm = FileManager.default
         func entries(_ url: URL) -> [URL]? {
-            fm.fileExists(atPath: url.path) ? try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey]) : []
+            do { return try fm.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey]) }
+            catch CocoaError.fileReadNoSuchFile { return [] }
+            catch { return nil }
         }
         func folders(_ urls: [URL]) -> [URL] { urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true } }
         var ids = Set<String>()

@@ -212,6 +212,12 @@ private final class VSCodeHome {
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
         #expect(h.scanner.transcriptIds() == nil)
         #expect(VSCodeHome().scanner.transcriptIds() == [])
+        let other = VSCodeHome(), codex = other.url.appendingPathComponent(".codex")
+        other.claude("quiet", cwd: other.folder("billing"), entrypoints: ["claude-vscode"])
+        try FileManager.default.createDirectory(at: codex, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: codex.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: codex.path) }
+        #expect(other.scanner.transcriptIds() == nil)
     }
 
     @Test func theLatestEntrypointIsReadFromARecordOfAnySize() {
