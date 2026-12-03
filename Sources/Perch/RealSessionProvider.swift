@@ -22,7 +22,9 @@ final class RealSessionProvider: SessionProviding, @unchecked Sendable {
     private let scanner = SessionScanner()
 
     func parkedProjects() -> [Project] {
-        var all = scanner.claude(limit: maxProjects) + scanner.codex(limit: maxProjects) + scanner.opencode(limit: maxProjects) + scanner.pi(limit: maxProjects) + scanner.omp(limit: maxProjects) + scanner.muse(limit: maxProjects) + scanner.cursor(limit: maxProjects)
+        let placesOff = Prefs.placesOff, editors = Prefs.editors
+        let showsVSCode: (String) -> Bool = { !placesOff.contains("vscode") && VSCode.isHost(editors[$0]) }
+        var all = scanner.claude(limit: maxProjects, showsVSCode: showsVSCode) + scanner.codex(limit: maxProjects, showsVSCode: showsVSCode) + scanner.opencode(limit: maxProjects) + scanner.pi(limit: maxProjects) + scanner.omp(limit: maxProjects) + scanner.muse(limit: maxProjects) + scanner.cursor(limit: maxProjects)
             + scanner.tasks(limit: maxProjects) + scanner.chats(limit: maxProjects, words: isEnabled(Agent.chat.id))
             + scanner.grokBots(limit: maxProjects, sidebar: isEnabled(Agent.grokbot.id) ? GrokBotWindow.sidebar() : []) + scanner.dots(limit: maxProjects)
         all.sort { $0.last > $1.last }
@@ -36,7 +38,6 @@ final class RealSessionProvider: SessionProviding, @unchecked Sendable {
         lock.lock(); _counts = perApp.mapValues { Count(count: $0.names.count, names: $0.names) }; lock.unlock()
         // Small talk in a terminal takes no real session's place: it is matched to the running agents with the rest (so its
         // process does not claim another session in that folder), then kept only if one of them runs it.
-        let placesOff = Prefs.placesOff
         let on = all.filter { isEnabled($0.project.app) && !Self.inPlaceOff($0.project, off: placesOff) }
         var out = (Array(on.filter { !$0.project.smallTalk }.prefix(maxProjects)) + on.filter(\.project.smallTalk)).sorted { $0.last > $1.last }
         if out.contains(where: { $0.project.terminal }) {
@@ -144,7 +145,7 @@ enum Landing {
     case newTerminal(String, cwd: String, agent: String)
 }
 
-/// What "Pick up" does: Claude app sessions open in the Claude app, Codex threads in Codex, Conductor workspaces in Conductor, terminal sessions in their tab,
+/// What "Pick up" does: Claude app sessions open in the Claude app, Codex threads in Codex, Conductor workspaces in Conductor, VS Code extension sessions in VS Code, terminal sessions in their tab,
 /// herdr pane, cmux surface or agterm pane, or open again where they last ran.
 @MainActor
 enum Restorer {
@@ -186,6 +187,14 @@ enum Restorer {
             DispatchQueue.global(qos: .userInitiated).async {
                 let exact = ConductorApp.open(workspace: workspace, project: project)
                 DispatchQueue.main.async { MainActor.assumeIsolated { done(.app(conductorApp, exact: exact)) } }
+            }
+            return
+        }
+        if p.vscode, let cwd = p.cwd {
+            let link = p.sessionId.flatMap { VSCode.link(agent: p.app, session: $0) }, agent = p.app
+            DispatchQueue.global(qos: .userInitiated).async {
+                let r = VSCodeApp.open(folder: cwd, agent: agent, link: link)
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(r.opened ? .app(VSCode.bundle, exact: r.exact) : .none) } }
             }
             return
         }

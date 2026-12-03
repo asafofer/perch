@@ -32,10 +32,10 @@ Version row's update states in [updates.md](updates.md).
     clicks on the list too (the page sends its box with the card's size, `menu`), so a click there is not a click outside.
     An agent is kept as `sources.disabled`, and `sources.optedIn` for one that starts off (`onByDefault` false: Claude chats)
     and was switched on; every other agent starts on, seen or not.
-    The places agents run in are switches too: Conductor (under Coding apps), and agterm, cmux, herdr and tmux (Terminals).
+    The places agents run in are switches too: Conductor and VS Code (under Coding apps), and agterm, cmux, herdr and tmux (Terminals).
     A place has no sessions of its own, so switched off it hides the sessions running in it: a Conductor workspace's, or a
-    terminal session that runs or last ran there (`PlaceSwitch`, from where Perch remembers it ran). They get no row and no
-    card; the agent in them stays on for its other sessions. A request they make is still answered in their terminal (Claude's
+    terminal session that runs or last ran there (`PlaceSwitch`, from where Perch remembers it ran), or one in VS Code's
+    extensions. They get no row and no card (and Perch holds no request from VS Code's); the agent in them stays on for its other sessions. A request they make is still answered in their terminal (Claude's
     prompt runs alongside Perch's hook). A place has no count, so no session is counted twice. Kept as `places.disabled`.
     Onboarding's apps step is the same rows: it opens while the first scan runs ("Looking for your sessions", one quiet
     line), then the four kinds rise in under "Perch found 12 sessions across 3 apps" (every session it saw, across how

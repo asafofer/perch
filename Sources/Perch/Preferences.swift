@@ -30,7 +30,7 @@ enum Prefs {
     }
     /// The places agents run in (Conductor, herdr, tmux, cmux, agterm) whose sessions you switched off: they get no row and
     /// no card. All on until you switch one off.
-    static let placeIds = ["conductor", "herdr", "tmux", "cmux", "agterm"]
+    static let placeIds = ["conductor", "vscode", "herdr", "tmux", "cmux", "agterm"]
     static var placesOff: Set<String> { get { Set(d.stringArray(forKey: "places.disabled") ?? []) } set { d.set(Array(newValue).sorted(), forKey: "places.disabled") } }
     /// Accessibility Perch had (AccessLoss): whether it ever had it, the build that last had it (a loss on another build came
     /// with an update), and whether this loss was said, so a relaunch does not say it again.
@@ -43,6 +43,14 @@ enum Prefs {
     static var lastNewFolder: String? { get { d.string(forKey: "new.folder") } set { d.set(newValue, forKey: "new.folder") } }
     /// The terminal app you used most recently, so Pick up opens a closed terminal session there.
     static var lastTerminal: String? { get { d.string(forKey: "terminal.last") } set { d.set(newValue, forKey: "terminal.last") } }
+    /// The editor (a bundle id) whose extension runs a session, seen through its hooks: Cursor runs the same extensions as VS Code.
+    static var editors: [String: String] {
+        Dictionary((d.array(forKey: "editors") as? [[String]] ?? []).compactMap { $0.count >= 2 ? ($0[0], $0[1]) : nil }, uniquingKeysWith: { _, b in b })
+    }
+    static func noteEditor(_ editor: String, of session: String) {
+        let list = d.array(forKey: "editors") as? [[String]] ?? []
+        if let next = VSCode.noting(editor: editor, of: session, in: list, existing: { SessionScanner().transcriptIds() }) { d.set(next, forKey: "editors") }
+    }
     /// Where each terminal session last ran, by session id: {"kind": "herdr", "socket", "session", "workspace", "bin"} or
     /// {"kind": "cmux"} or {"kind": "agterm"}. A session that stopped reopens there.
     static var places: [String: [String: String]] {

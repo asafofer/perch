@@ -574,4 +574,15 @@ import Foundation
         let headless = #"{"type":"user","entrypoint":"sdk-cli","sessionId":"s3","cwd":"/x","message":{"content":"summarise"}}"#
         #expect(TranscriptParser.digest(lines: [headless]).entrypoint == "sdk-cli")
     }
+    @Test func codexThreadFromTheVSCodeExtension() {
+        let thread = { (originator: String) in [
+            #"{"type":"session_meta","payload":{"id":"01a23748","cwd":"/Users/a/site","originator":"\#(originator)","source":"vscode"}}"#,
+            #"{"timestamp":"2026-12-02T15:03:43.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"run ls /tmp"}]}}"#,
+            #"{"timestamp":"2026-12-02T15:03:48.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ls /tmp exited successfully."}]}}"#,
+        ] }
+        let ext = CodexTranscript.digest(lines: thread("codex_vscode"))
+        #expect(ext.entrypoint == "codex_vscode")
+        #expect(!ext.headless)
+        #expect(CodexTranscript.digest(lines: thread("Codex Desktop")).entrypoint == "vscode")
+    }
 }

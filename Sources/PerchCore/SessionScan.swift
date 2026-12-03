@@ -114,6 +114,28 @@ public final class SessionScanner: @unchecked Sendable {
         return d
     }
 
+    private var startFolders: [String: String] = [:]
+    private func startFolder(_ url: URL) -> String? {
+        lock.lock(); let hit = startFolders[url.path]; lock.unlock()
+        if let hit { return hit }
+        guard let h = FileHandle(forReadingAtPath: url.path) else { return nil }
+        defer { try? h.close() }
+        var line = Data()
+        while let chunk = try? h.read(upToCount: 65_536), !chunk.isEmpty {
+            var rest = chunk[...]
+            while let end = rest.firstIndex(of: 0x0A) {
+                line += rest[..<end]; rest = rest[(end + 1)...]
+                if let cwd = VSCode.first("cwd", in: String(decoding: line, as: UTF8.self)) {
+                    lock.lock(); startFolders[url.path] = cwd; lock.unlock()
+                    return cwd
+                }
+                line = Data()
+            }
+            line += rest
+        }
+        return nil
+    }
+
     private func cachedHead(_ url: URL, lines: Int = 1, parse: ([String]) -> SessionDigest = CodexTranscript.digest) -> SessionDigest? {
         lock.lock(); let hit = headCache[url.path]; lock.unlock()
         if let hit { return hit }
@@ -137,7 +159,7 @@ public final class SessionScanner: @unchecked Sendable {
     // MARK: Claude Code (~/.claude/projects/*/<id>.jsonl)
     /// The Claude app's own list decides: every session it shows, archived ones left out. A folder full of terminal
     /// or headless runs can never push an app session out of reach.
-    public func claude(limit: Int, now: Date = Date()) -> [Found] {
+    public func claude(limit: Int, now: Date = Date(), showsVSCode: (String) -> Bool = { _ in true }) -> [Found] {
         let fm = FileManager.default
         let root = home.appendingPathComponent(".claude/projects")
         let cutoff = now.addingTimeInterval(-Double(maxAgeDays) * 86_400)
@@ -177,13 +199,20 @@ public final class SessionScanner: @unchecked Sendable {
         for t in terminal {
             guard fromTerminal < limit else { break }
             guard var digest = cachedDigest(t.url, mtime: t.mtime, parse: TranscriptParser.digest), digest.lastTimestamp != nil,
-                  digest.entrypoint == nil || digest.entrypoint == "cli", let cwd = digest.cwd, usable(cwd) else { continue }
+                  [nil, "cli", "claude-vscode"].contains(digest.entrypoint), let lastCwd = digest.cwd else { continue }
+            let vscode = digest.entrypoint == "claude-vscode"
+            if vscode && !showsVSCode(t.url.deletingPathExtension().lastPathComponent) { continue }
+            // VS Code's window is the folder it started in; the transcript's last cwd follows every `cd`.
+            let cwd = vscode ? startFolder(t.url) ?? lastCwd : lastCwd
+            guard usable(cwd) else { continue }
+            digest.cwd = cwd
             let chat = Recap.isTrivial(digest)   // kept, marked: the app lists it only while its agent runs
+            if vscode && chat { continue }
             digest.repoName = cachedRepo(cwd)
             let git = cachedGit(cwd).info
             Self.heardFrom(helpersOf: t.url, &digest)
             if var p = Recap.project(digest: digest, git: git, now: now, quietFor: now.timeIntervalSince(t.mtime)), let last = digest.lastTimestamp {
-                p.terminal = true; p.startedAt = Self.created(t.url); p.smallTalk = chat
+                p.terminal = !vscode; p.vscode = vscode; p.startedAt = Self.created(t.url); p.smallTalk = chat
                 p.prs = PullRequestScan.requests(PullRequestScan.created(in: t.url))
                 out.append((p, digest, git, last)); if chat { chats += 1 } else { fromTerminal += 1 }
             }
@@ -286,7 +315,35 @@ public final class SessionScanner: @unchecked Sendable {
     }
 
     // MARK: Codex (~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl)
-    public func codex(limit: Int, now: Date = Date()) -> [Found] {
+    /// Every Claude and Codex session with a transcript on disk, however old. Nil when a folder that is there cannot be read.
+    public func transcriptIds() -> Set<String>? {
+        let fm = FileManager.default
+        func entries(_ url: URL) -> [URL]? {
+            do { return try fm.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey]) }
+            catch CocoaError.fileReadNoSuchFile { return [] }
+            catch { return nil }
+        }
+        func folders(_ urls: [URL]) -> [URL] { urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true } }
+        var ids = Set<String>()
+        guard let projects = entries(home.appendingPathComponent(".claude/projects")) else { return nil }
+        for dir in folders(projects) {
+            guard let files = entries(dir) else { return nil }
+            for f in files where f.pathExtension == "jsonl" { ids.insert(f.deletingPathExtension().lastPathComponent) }
+        }
+        guard let years = entries(home.appendingPathComponent(".codex/sessions")) else { return nil }
+        for year in folders(years) { guard let months = entries(year) else { return nil }
+            for month in folders(months) { guard let days = entries(month) else { return nil }
+                for day in folders(days) { guard let files = entries(day) else { return nil }
+                    for f in files where f.lastPathComponent.hasPrefix("rollout-") {
+                        ids.insert(String(f.lastPathComponent.split(separator: ".")[0].suffix(36)))
+                    }
+                }
+            }
+        }
+        return ids
+    }
+
+    public func codex(limit: Int, now: Date = Date(), showsVSCode: (String) -> Bool = { _ in true }) -> [Found] {
         let fm = FileManager.default
         let root = home.appendingPathComponent(".codex")
         let cutoff = now.addingTimeInterval(-Double(maxAgeDays) * 86_400)
@@ -326,6 +383,8 @@ public final class SessionScanner: @unchecked Sendable {
             digest.branch = cg.branch
             if var p = Recap.project(digest: digest, git: git, now: now, desktopSessionId: nil, agent: .codex, quietFor: now.timeIntervalSince(item.mtime), conductor: workspace?.workspaceId), let last = digest.lastTimestamp {
                 p.terminal = head.entrypoint == "cli"   // the Codex CLI in a terminal, not the Codex app
+                p.vscode = workspace == nil && head.entrypoint == "codex_vscode"
+                if p.vscode && !showsVSCode(head.sessionId ?? "") { continue }
                 p.startedAt = Self.created(item.url); p.smallTalk = chat
                 p.prs = PullRequestScan.requests(PullRequestScan.created(in: item.url))
                 out.append((p, digest, git, last)); if !chat { real += 1 }

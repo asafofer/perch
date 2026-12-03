@@ -99,7 +99,7 @@
   function byName(list) { return list.slice().sort(function (a, b) { var x = a.name.toLowerCase(), y = b.name.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }); }
   /* The apps step lists agents by how they are used, each kind under a small label, alphabetical inside it. An id no kind
      names joins the first. */
-  var KINDS = [['Terminal agents', ['claude', 'codex', 'muse', 'omp', 'opencode', 'pi'], 'term'], ['Coding apps', ['conductor', 'cursor'], 'codeXml'],
+  var KINDS = [['Terminal agents', ['claude', 'codex', 'muse', 'omp', 'opencode', 'pi'], 'term'], ['Coding apps', ['conductor', 'cursor', 'vscode'], 'codeXml'],
     ['Personal agents', ['chat', 'cowork', 'dots', 'grokbot'], 'chat'], ['Terminals', ['agterm', 'cmux', 'herdr', 'tmux'], 'squareTerm']];
   function byKind(list) {
     var kindOf = function (id) { for (var k = 0; k < KINDS.length; k++) if (KINDS[k][1].indexOf(id) >= 0) return k; return 0; };
@@ -4550,7 +4550,11 @@
         asked: 'The checkout test fails one run in five. Find out why and fix it.', said: 'I can reproduce it: one run in five, always on the card step. I am bisecting the last ten commits now.' },
       /* Oh My Pi (omp), a fork of pi, in a terminal like pi: Ghostty's icon with its mark on the corner */
       { id: 'ompfix', name: 'lint-rules', via: 'ghostty', branch: 'main', away: '9m', at: '11:55 AM', headline: 'You were tightening the lint rules.', context: 'Two rules now report the line they fire on, and the autofix leaves comments alone.', next: 'Run the rules across the monorepo', topic: 'Tighten the lint rules', app: 'omp', attention: false, fresh: true, line: 'Finished 9m ago', status: { kind: 'done', text: 'Oh My Pi finished', app: 'omp' },
-        asked: 'Make the two noisy rules report the line, and stop the autofix from touching comments.', said: 'Both rules now report the exact line, and the autofix skips comments. The tests cover each.\n\nNext: run the rules across the monorepo.' }
+        asked: 'Make the two noisy rules report the line, and stop the autofix from touching comments.', said: 'Both rules now report the exact line, and the autofix skips comments. The tests cover each.\n\nNext: run the rules across the monorepo.' },
+      { id: 'vsclaude', name: 'billing-api', opens: 'vscode', branch: 'main', away: '4m', at: '12:01 PM', headline: 'You were adding refunds to the invoice export.', context: 'Refunds now show as negative lines, and the totals tests cover them.', next: '', topic: 'Refunds in the invoice export', app: 'claude', attention: false, fresh: true, line: 'Finished 4m ago', status: { kind: 'done', text: 'Claude Code finished', app: 'claude' },
+        asked: 'Show refunds in the invoice export as negative lines, and make sure the totals still add up.', said: 'Refunds now go into the export as negative lines, and the totals subtract them. I added tests for a full and a partial refund.' },
+      { id: 'vscodex', name: 'billing-api', opens: 'vscode', branch: 'refund-emails', away: '1m', at: '12:04 PM', headline: 'You were sending an email for each refund.', context: 'The email template is written; it wants to run the mailer tests.', next: '', topic: 'Refund emails', app: 'codex', attention: false, fresh: true, line: 'Working now', status: { kind: 'running', text: 'Codex is working', app: 'codex' },
+        asked: 'Send the customer an email when a refund goes through.', said: 'The refund email template is in place. Running the mailer tests next.' }
     ];
     /* sample pull requests: one of each state */
     var PR0 = 'asafofer/perch', DEMO_PR = { onboarding: [{ number: 452, url: 'https://github.com/asafofer/perch/pull/452', title: 'Per-chat audience override', repo: PR0, url: 'https://github.com/asafofer/perch/pull/452', state: 'open', checks: 'running' }],
@@ -4735,7 +4739,7 @@
         if (all === 'full') all = 'app';
         if (all === 'app') sources = sources.slice(0, 1).concat([{ id: 'cowork', name: 'Claude tasks', count: 2, names: ['Taxes', 'Inbox'], enabled: true }, { id: 'chat', name: 'Claude chats', count: 30, names: [], enabled: false }], sources.slice(1));
         if (given) sources = given;
-        var places = all === 'app' || given ? [{ id: 'conductor', name: 'Conductor' }, { id: 'herdr', name: 'herdr' }, { id: 'tmux', name: 'tmux' }, { id: 'cmux', name: 'cmux' }, { id: 'agterm', name: 'agterm' }] : [];
+        var places = all === 'app' || given ? [{ id: 'conductor', name: 'Conductor' }, { id: 'vscode', name: 'VS Code' }, { id: 'herdr', name: 'herdr' }, { id: 'tmux', name: 'tmux' }, { id: 'cmux', name: 'cmux' }, { id: 'agterm', name: 'agterm' }] : [];
         var s0 = Object.assign({}, base, { phase: 'onboarding', character: charNow, autoCollapse: false, timerToken: Math.random(),
           onboarding: { step: step, total: gh ? 8 : 7, prs: gh === 'on' ? 'on' : 'off', shortcut: devScOut(!!accessibility), accessibility: !!accessibility, scanning: !!scan, sources: sources, places: places, only: !!only, live: live || 'off' } });
         apply(s0);

@@ -246,6 +246,7 @@ public enum PlaceSwitch {
     public static func hides(_ p: Project, kind: String?, off: Set<String>) -> Bool {
         if off.isEmpty { return false }
         if p.conductor != nil { return off.contains("conductor") }
+        if p.vscode { return off.contains("vscode") }
         guard p.terminal, let kind else { return false }
         return off.contains(kind == "hc" ? "herdr" : kind)
     }

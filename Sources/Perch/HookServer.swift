@@ -18,6 +18,8 @@ final class HookServer: @unchecked Sendable {
     private var held: [String: (fd: Int32, watch: DispatchSourceRead)] = [:]
     /// Questions held by PreToolUse: checked every second, and let go after their time.
     private var timers: [String: DispatchSourceTimer] = [:]
+    /// Requests held because their session runs in VS Code: switching VS Code off lets them go, listed or not.
+    private var heldInVSCode: Set<String> = []
 
     func start() {
         let path = HookInstaller.socket.path
@@ -44,6 +46,7 @@ final class HookServer: @unchecked Sendable {
     /// thread, whether it reached the hook: false when it came too late (answered in the app, or let go).
     func answer(_ askId: String, with body: Data, done: (@MainActor (Bool) -> Void)? = nil) {
         queue.async { [weak self] in
+            self?.heldInVSCode.remove(askId)
             guard let self, let h = self.held.removeValue(forKey: askId) else {
                 Self.trace("answer for \(askId.prefix(8)) came too late: no longer held")
                 if let done { DispatchQueue.main.async { MainActor.assumeIsolated { done(false) } } }
@@ -56,6 +59,14 @@ final class HookServer: @unchecked Sendable {
         }
     }
     func release(_ askId: String) { answer(askId, with: Data()) }
+    func releaseVSCode(_ done: @escaping @MainActor ([String]) -> Void) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            let ids = Array(self.heldInVSCode); self.heldInVSCode = []
+            ids.forEach(self.release)
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(ids) } }
+        }
+    }
 
     /// A PreToolUse hold that has run its time, or that you walked in on: the agent's own prompt shows, and the card stops offering the answer.
     private func letGo(_ id: String) {
@@ -77,11 +88,15 @@ final class HookServer: @unchecked Sendable {
         let id = UUID().uuidString
         guard var event = HookEvent.parse(agent: parts[0], event: parts[1], body: body, requestId: id, pid: headers["x-perch-pid"].flatMap { Int32($0) }) else { Self.respond(c, Data()); return }
         if let pid = event.pid { SessionPids.note(event.sessionId, pid: pid) }
+        let editor = event.pid.flatMap(VSCodeApp.editor(of:))
+        if let editor { Prefs.noteEditor(editor, of: event.sessionId) }
         // Only the Claude app runs this hook alongside its own prompt, and Perch's OpenCode plugin asks without blocking
         // OpenCode's. Anywhere else (a terminal, `claude -p`) the prompt waits for the hook, so holding it would freeze the
         // session: those are answered at once, with no decision.
         // Perch's Oh My Pi extension asks beside omp's own picker in the same way.
-        var alongside = event.agent == "opencode" || event.agent == "omp" || DesktopSessions.shared.index()[event.sessionId] != nil
+        let inVSCode = event.agent == Agent.claude.id && { if case .asks = event.kind { return true }; return false }()
+            && VSCode.holds(agent: event.agent, transcriptEntrypoint: Self.lastEntrypoint(of: body), editor: editor, placesOff: Prefs.placesOff)
+        var alongside = event.agent == "opencode" || event.agent == "omp" || DesktopSessions.shared.index()[event.sessionId] != nil || inVSCode
         // The PreToolUse hook is not alongside the app's prompt: the prompt waits for it. So it is held only while you are
         // elsewhere, and only for as long as the notch keeps offering the question.
         if case .asks(let ask) = event.kind, ask.viaPreToolUse, alongside {
@@ -101,6 +116,7 @@ final class HookServer: @unchecked Sendable {
                 }
             }
             held[id] = (c, watch)
+            if inVSCode { heldInVSCode.insert(id) }
             watch.resume()
             if ask.viaPreToolUse {
                 let sid = event.sessionId, until = Date().addingTimeInterval(TimeInterval(9 + Prefs.questionSeconds))
@@ -128,6 +144,11 @@ final class HookServer: @unchecked Sendable {
         }
         let sent = event
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.onEvent?(sent) } }
+    }
+
+    private static func lastEntrypoint(of body: Data) -> String? {
+        guard let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let path = o["transcript_path"] as? String else { return nil }
+        return VSCode.lastEntrypoint(transcript: URL(fileURLWithPath: path))
     }
 
     /// Request path, body and headers (names in lowercase) of a small HTTP POST. Nil when it is not one.

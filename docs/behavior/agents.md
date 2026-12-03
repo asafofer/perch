@@ -70,6 +70,15 @@ OpenCode, pi, Oh My Pi and Muse as sources (Cursor, an app like Claude and Codex
 - Reply goes in through the paste fallback: Conductor focuses its prompt on opening a workspace.
 - A Conductor update that changes its page can leave Pick up at "Conductor, brought forward".
 
+## VS Code
+
+- VS Code's Claude Code and Codex extensions write ordinary transcripts: Claude's lines say `entrypoint: claude-vscode`, Codex's `session_meta` says `originator: codex_vscode` (the Codex app also says `source: vscode`, so the originator is what tells them apart). `SessionScanner.claude` and `codex` mark them `Project.vscode`; a Conductor workspace wins over it, and a Claude session resumed in a terminal (its last lines `cli`) is a terminal session. Small talk is dropped, as for the apps.
+- Cursor, VSCodium and Windsurf run the same extensions, which write the same marks there. A hook's process is followed up to the editor's extension host (`… Helper (Plugin).app`, `VSCodeApp.editor`), and the editor is kept per session (`Prefs.editors`, kept while its transcript is on disk, since an old session can be resumed while Perch is not running; nothing is dropped when a transcript folder cannot be read): a session seen running in another editor gets no VS Code row, takes no place in the scan's limit, and its requests are not held. One never seen running (no hooks, or before this) counts as VS Code's.
+- A row carries VS Code's icon with the agent as a badge (`opens: "vscode"`).
+- Pick up (`VSCodeApp.open`) opens the session's folder in VS Code, waits for a window titled with it, then opens the extension's link (`VSCode.link`): `vscode://anthropic.claude-code/open?session=<id>` or `vscode://openai.chatgpt/local/<id>`. A reply is typed and sent only when a window was already open on that folder, no other folder VS Code has opened shares its name (window titles carry the name, not the path; `VSCode.sharesItsName` reads `workspaceStorage/*/workspace.json`), and VS Code no longer asks before the extension's link (`extensionUrlHandler.confirmedExtensions` in VS Code's `state.vscdb`); otherwise it stays on the clipboard. These checks do not confirm which chat has the focus (the chats are webviews): a link that loads late or fails can leave the reply in another chat of that window. A Claude session opens in the folder it started in, not the last `cd`.
+- With VS Code in front, any of its extension chats may be the one you are in (`youAreIn`); its own terminal is told apart like any terminal's.
+- Evidence and versions: [the spike](../spikes/vscode.md).
+
 ## Things that will bite you here
 
 - herdr's `pane run`, `send-text` and `send-keys` print nothing when they work: judge herdr actions by exit status (`Herdr.act`). A herdr server brings its last layout back when it starts.
