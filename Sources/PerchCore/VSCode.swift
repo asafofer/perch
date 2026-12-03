@@ -47,20 +47,27 @@ public enum VSCode {
     }
 
     /// Window titles name a folder, not its path: another folder of that name VS Code has opened may be the window in front.
+    /// What cannot be read counts as shared.
     public static func sharesItsName(folder: String, workspaceStorage: URL) -> Bool {
         let path = URL(fileURLWithPath: folder).standardizedFileURL.path, name = URL(fileURLWithPath: path).lastPathComponent
-        let dirs = (try? FileManager.default.contentsOfDirectory(at: workspaceStorage, includingPropertiesForKeys: nil)) ?? []
+        guard let dirs = try? FileManager.default.contentsOfDirectory(at: workspaceStorage, includingPropertiesForKeys: nil) else { return true }
         return dirs.contains { dir in
-            guard let data = try? Data(contentsOf: dir.appendingPathComponent("workspace.json")),
-                  let s = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["folder"] as? String,
-                  let other = URL(string: s), other.isFileURL else { return false }
-            return other.lastPathComponent == name && other.standardizedFileURL.path != path
+            let file = dir.appendingPathComponent("workspace.json")
+            guard FileManager.default.fileExists(atPath: file.path) else { return false }
+            guard let data = try? Data(contentsOf: file), let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return true }
+            guard let s = json["folder"] as? String else { return false }
+            guard let other = URL(string: s) else { return true }
+            return other.isFileURL && other.lastPathComponent == name && other.standardizedFileURL.path != path
         }
     }
 
-    /// Session id and editor pairs, the most recently seen last: a session pushed out reappears on its next hook.
-    public static func noting(editor: String, of session: String, in list: [[String]]) -> [[String]] {
-        Array((list.filter { $0.first != session } + [[session, editor]]).suffix(200))
+    /// Session id, editor and when a hook last came from it (seconds). A session stays while the scan could list it;
+    /// nil when nothing changed in the last hour, so a hook on every tool call does not write.
+    public static func noting(editor: String, of session: String, at now: Date, in list: [[String]], keepFor: TimeInterval) -> [[String]]? {
+        let t = now.timeIntervalSince1970
+        func seen(_ e: [String]) -> Double? { e.count == 3 ? Double(e[2]) : nil }
+        if let e = list.first(where: { $0.first == session }), e[1] == editor, let s = seen(e), t - s < 3600 { return nil }
+        return list.filter { $0.first != session && (seen($0).map { t - $0 < keepFor } ?? false) } + [[session, editor, String(Int(t))]]
     }
 
     /// Until you tick "Do not ask me again", VS Code asks before a link reaches the extension, and a typed reply would answer that.

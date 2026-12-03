@@ -120,13 +120,18 @@ public final class SessionScanner: @unchecked Sendable {
         if let hit { return hit }
         guard let h = FileHandle(forReadingAtPath: url.path) else { return nil }
         defer { try? h.close() }
-        var data = Data()
-        while data.count < 8_388_608, let chunk = try? h.read(upToCount: 65_536), !chunk.isEmpty {
-            data += chunk
-            if let end = data.lastIndex(of: 0x0A), let cwd = VSCode.first("cwd", in: String(decoding: data[..<end], as: UTF8.self)) {
-                lock.lock(); startFolders[url.path] = cwd; lock.unlock()
-                return cwd
+        var line = Data()
+        while let chunk = try? h.read(upToCount: 65_536), !chunk.isEmpty {
+            var rest = chunk[...]
+            while let end = rest.firstIndex(of: 0x0A) {
+                line += rest[..<end]; rest = rest[(end + 1)...]
+                if let cwd = VSCode.first("cwd", in: String(decoding: line, as: UTF8.self)) {
+                    lock.lock(); startFolders[url.path] = cwd; lock.unlock()
+                    return cwd
+                }
+                line = Data()
             }
+            line += rest
         }
         return nil
     }

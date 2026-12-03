@@ -150,11 +150,11 @@ private final class VSCodeHome {
         #expect(VSCode.shows(title: "export.ts \u{2014} billing \u{2014} ", folder: "billing"))
     }
 
-    @Test func aLongFirstMessageStillGivesTheStartFolder() {
+    @Test func aLongFirstRecordStillGivesTheStartFolder() {
         let h = VSCodeHome(), cwd = h.folder("code/billing"), sub = h.folder("code/billing/api")
-        let ts = ISO8601DateFormatter().string(from: h.now.addingTimeInterval(-60)), pasted = String(repeating: "x", count: 100_000)
+        let ts = ISO8601DateFormatter().string(from: h.now.addingTimeInterval(-60)), pasted = String(repeating: "x", count: 9_000_000)
         h.write(".claude/projects/-code-billing/long.jsonl", [
-            #"{"type":"user","sessionId":"long","cwd":"\#(cwd)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"content":"show refunds in the invoice export \#(pasted)"}}"#,
+            #"{"type":"user","sessionId":"long","cwd":"\#(cwd)","entrypoint":"claude-vscode","timestamp":"\#(ts)","toolUseResult":"\#(pasted)","message":{"content":"show refunds in the invoice export"}}"#,
             #"{"type":"assistant","sessionId":"long","cwd":"\#(sub)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/x/export.ts"}}]}}"#,
             #"{"type":"user","sessionId":"long","cwd":"\#(sub)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
             #"{"type":"assistant","sessionId":"long","cwd":"\#(sub)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Refunds now go into the export as negative lines."}]}}"#,
@@ -187,17 +187,22 @@ private final class VSCodeHome {
         opened("d", #"{"folder":"file:///old/billing"}"#)
         #expect(VSCode.sharesItsName(folder: "/code/billing", workspaceStorage: storage))
         #expect(!VSCode.sharesItsName(folder: "/code/other app", workspaceStorage: storage))
+        #expect(VSCode.sharesItsName(folder: "/code/other app", workspaceStorage: h.url.appendingPathComponent("none")))
+        opened("e", "not json")
+        #expect(VSCode.sharesItsName(folder: "/code/other app", workspaceStorage: storage))
     }
 
-    @Test func editorsKeepTheMostRecentlySeen() {
-        var list = (0..<200).map { ["s\($0)", VSCode.bundle] }
-        list = VSCode.noting(editor: "com.todesktop.230313mzl4w4u92", of: "s0", in: list)
-        list = VSCode.noting(editor: VSCode.bundle, of: "s200", in: list)
-        #expect(list.count == 200)
-        #expect(list.last == ["s200", VSCode.bundle])
-        #expect(list.contains(["s0", "com.todesktop.230313mzl4w4u92"]))
-        #expect(!list.contains { $0.first == "s1" })
-        #expect(VSCode.noting(editor: "x", of: "s5", in: [["s5", "y"]]) == [["s5", "x"]])
+    @Test func editorsAreKeptWhileTheScanCouldListTheSession() {
+        let now = Date(), day = 86_400.0, keep = 15 * day, cursor = "com.todesktop.230313mzl4w4u92"
+        func at(_ ago: TimeInterval) -> String { String(Int(now.timeIntervalSince1970 - ago)) }
+        let busy = [["old", cursor, at(10 * day)]] + (0..<500).map { ["s\($0)", VSCode.bundle, at(60)] }
+        let after = VSCode.noting(editor: VSCode.bundle, of: "new", at: now, in: busy, keepFor: keep) ?? []
+        #expect(after.contains(["old", cursor, at(10 * day)]))
+        #expect(after.count == 502)
+        #expect(VSCode.noting(editor: VSCode.bundle, of: "new", at: now, in: [["gone", cursor, at(16 * day)]], keepFor: keep) == [["new", VSCode.bundle, at(0)]])
+        #expect(VSCode.noting(editor: cursor, of: "s", at: now, in: [["s", cursor, at(60)]], keepFor: keep) == nil)
+        #expect(VSCode.noting(editor: cursor, of: "s", at: now, in: [["s", cursor, at(7200)]], keepFor: keep) == [["s", cursor, at(0)]])
+        #expect(VSCode.noting(editor: VSCode.bundle, of: "s", at: now, in: [["s", cursor, at(60)]], keepFor: keep) == [["s", VSCode.bundle, at(0)]])
     }
 
     @Test func linksVSCodeOpensWithoutAsking() throws {
