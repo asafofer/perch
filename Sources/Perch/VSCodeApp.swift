@@ -4,7 +4,7 @@ import PerchCore
 
 /// VS Code hands an extension's link to the window in front, so the session's folder comes first ([spike](../../docs/spikes/vscode.md)).
 enum VSCodeApp {
-    /// `exact` only when the chat surely has the cursor: a window already open on its folder, and no "Allow ... URI?" dialog.
+    /// `exact` only when the chat surely has the cursor: a window already open on its folder, no other folder of that name, and no "Allow ... URI?" dialog.
     nonisolated static func open(folder: String, agent: String, link: URL?) -> (opened: Bool, exact: Bool) {
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: VSCode.bundle) else { return (false, false) }
         let name = URL(fileURLWithPath: folder).lastPathComponent
@@ -15,8 +15,9 @@ enum VSCodeApp {
         let shown = waitForWindow(named: name)
         guard shown || !AXIsProcessTrusted() else { return (true, false) }
         NSWorkspace.shared.open([link], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
-        let state = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Code/User/globalStorage/state.vscdb")
-        return (true, shown && wasOpen && VSCode.opensWithoutAsking(agent: agent, state: state))
+        let user = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Code/User")
+        return (true, shown && wasOpen && !VSCode.sharesItsName(folder: folder, workspaceStorage: user.appendingPathComponent("workspaceStorage"))
+            && VSCode.opensWithoutAsking(agent: agent, state: user.appendingPathComponent("globalStorage/state.vscdb")))
     }
 
     /// The editor whose extension host runs this process (or an ancestor of it), as a bundle id.

@@ -33,7 +33,7 @@ private final class VSCodeHome {
         try? FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-ago)], ofItemAtPath: u.path)
     }
 
-    func claude(_ id: String, cwd: String, entrypoints: [String]) {
+    func claude(_ id: String, cwd: String, entrypoints: [String], ago: TimeInterval = 60) {
         let asked = "show refunds in the invoice export", said = "Refunds now go into the export as negative lines."
         let ts = ISO8601DateFormatter().string(from: now.addingTimeInterval(-60))
         let e = entrypoints + Array(repeating: entrypoints.last ?? "claude-vscode", count: max(0, 4 - entrypoints.count))
@@ -42,17 +42,17 @@ private final class VSCodeHome {
             #"{"type":"assistant","sessionId":"\#(id)","cwd":"\#(cwd)","entrypoint":"\#(e[1])","timestamp":"\#(ts)","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/x/export.ts"}}]}}"#,
             #"{"type":"user","sessionId":"\#(id)","cwd":"\#(cwd)","entrypoint":"\#(e[2])","timestamp":"\#(ts)","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
             #"{"type":"assistant","sessionId":"\#(id)","cwd":"\#(cwd)","entrypoint":"\#(e[3])","timestamp":"\#(ts)","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"\#(said)"}]}}"#,
-        ])
+        ], ago: ago)
     }
 
-    func codex(_ id: String, cwd: String, originator: String) {
+    func codex(_ id: String, cwd: String, originator: String, ago: TimeInterval = 60) {
         let ts = ISO8601DateFormatter().string(from: now.addingTimeInterval(-60))
         write(".codex/sessions/2026/12/02/rollout-\(id).jsonl", [
             #"{"type":"session_meta","payload":{"id":"\#(id)","cwd":"\#(cwd)","originator":"\#(originator)","source":"vscode"}}"#,
             #"{"timestamp":"\#(ts)","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"send an email for each refund"}]}}"#,
             #"{"timestamp":"\#(ts)","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{}"}}"#,
             #"{"timestamp":"\#(ts)","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"The refund email template is in place."}]}}"#,
-        ])
+        ], ago: ago)
     }
 }
 
@@ -146,6 +146,58 @@ private final class VSCodeHome {
         #expect(VSCode.shows(title: "export.ts \u{2014} billing", folder: "billing"))
         #expect(!VSCode.shows(title: "perch-notes", folder: "perch"))
         #expect(!VSCode.shows(title: "billing.md \u{2014} notes", folder: "billing"))
+        #expect(VSCode.shows(title: "export.ts \u{2014} billing \u{2014} api", folder: "billing \u{2014} api"))
+        #expect(VSCode.shows(title: "export.ts \u{2014} billing \u{2014} ", folder: "billing"))
+    }
+
+    @Test func aLongFirstMessageStillGivesTheStartFolder() {
+        let h = VSCodeHome(), cwd = h.folder("code/billing"), sub = h.folder("code/billing/api")
+        let ts = ISO8601DateFormatter().string(from: h.now.addingTimeInterval(-60)), pasted = String(repeating: "x", count: 100_000)
+        h.write(".claude/projects/-code-billing/long.jsonl", [
+            #"{"type":"user","sessionId":"long","cwd":"\#(cwd)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"content":"show refunds in the invoice export \#(pasted)"}}"#,
+            #"{"type":"assistant","sessionId":"long","cwd":"\#(sub)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/x/export.ts"}}]}}"#,
+            #"{"type":"user","sessionId":"long","cwd":"\#(sub)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
+            #"{"type":"assistant","sessionId":"long","cwd":"\#(sub)","entrypoint":"claude-vscode","timestamp":"\#(ts)","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Refunds now go into the export as negative lines."}]}}"#,
+        ])
+        #expect(h.scanner.claude(limit: 15, now: h.now).first?.project.cwd == cwd)
+    }
+
+    @Test func hiddenVSCodeSessionsTakeNoPlaceInTheLimit() {
+        let h = VSCodeHome(), cwd = h.folder("code/billing")
+        h.claude("ext", cwd: cwd, entrypoints: ["claude-vscode"], ago: 60)
+        h.claude("term", cwd: cwd, entrypoints: ["cli"], ago: 600)
+        h.codex("ext", cwd: cwd, originator: "codex_vscode", ago: 60)
+        h.codex("app", cwd: cwd, originator: "Codex Desktop", ago: 600)
+        #expect(h.scanner.claude(limit: 1, now: h.now, showsVSCode: { _ in false }).map(\.project.sessionId) == ["term"])
+        #expect(h.scanner.codex(limit: 1, now: h.now, showsVSCode: { _ in false }).map(\.project.sessionId) == ["app"])
+        #expect(h.scanner.claude(limit: 1, now: h.now, showsVSCode: { $0 == "ext" }).map(\.project.sessionId) == ["ext"])
+    }
+
+    @Test func aFolderNameVSCodeOpenedElsewhereIsShared() {
+        let h = VSCodeHome(), storage = h.url.appendingPathComponent("workspaceStorage")
+        func opened(_ hash: String, _ json: String) {
+            let d = storage.appendingPathComponent(hash)
+            try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+            try? json.data(using: .utf8)!.write(to: d.appendingPathComponent("workspace.json"))
+        }
+        opened("a", #"{"folder":"file:///code/billing"}"#)
+        opened("b", #"{"folder":"file:///code/other%20app"}"#)
+        opened("c", #"{"workspace":"file:///code/billing.code-workspace"}"#)
+        #expect(!VSCode.sharesItsName(folder: "/code/billing", workspaceStorage: storage))
+        opened("d", #"{"folder":"file:///old/billing"}"#)
+        #expect(VSCode.sharesItsName(folder: "/code/billing", workspaceStorage: storage))
+        #expect(!VSCode.sharesItsName(folder: "/code/other app", workspaceStorage: storage))
+    }
+
+    @Test func editorsKeepTheMostRecentlySeen() {
+        var list = (0..<200).map { ["s\($0)", VSCode.bundle] }
+        list = VSCode.noting(editor: "com.todesktop.230313mzl4w4u92", of: "s0", in: list)
+        list = VSCode.noting(editor: VSCode.bundle, of: "s200", in: list)
+        #expect(list.count == 200)
+        #expect(list.last == ["s200", VSCode.bundle])
+        #expect(list.contains(["s0", "com.todesktop.230313mzl4w4u92"]))
+        #expect(!list.contains { $0.first == "s1" })
+        #expect(VSCode.noting(editor: "x", of: "s5", in: [["s5", "y"]]) == [["s5", "x"]])
     }
 
     @Test func linksVSCodeOpensWithoutAsking() throws {

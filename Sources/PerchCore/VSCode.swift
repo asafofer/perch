@@ -41,7 +41,26 @@ public enum VSCode {
 
     /// A window's title is its parts joined by an em dash; a file named like the folder is not the folder.
     public static func shows(title: String, folder: String) -> Bool {
-        title.components(separatedBy: " \u{2014} ").last { !$0.isEmpty } == folder
+        var t = title
+        while t.hasSuffix(" \u{2014} ") { t.removeLast(3) }
+        return t == folder || t.hasSuffix(" \u{2014} " + folder)
+    }
+
+    /// Window titles name a folder, not its path: another folder of that name VS Code has opened may be the window in front.
+    public static func sharesItsName(folder: String, workspaceStorage: URL) -> Bool {
+        let path = URL(fileURLWithPath: folder).standardizedFileURL.path, name = URL(fileURLWithPath: path).lastPathComponent
+        let dirs = (try? FileManager.default.contentsOfDirectory(at: workspaceStorage, includingPropertiesForKeys: nil)) ?? []
+        return dirs.contains { dir in
+            guard let data = try? Data(contentsOf: dir.appendingPathComponent("workspace.json")),
+                  let s = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["folder"] as? String,
+                  let other = URL(string: s), other.isFileURL else { return false }
+            return other.lastPathComponent == name && other.standardizedFileURL.path != path
+        }
+    }
+
+    /// Session id and editor pairs, the most recently seen last: a session pushed out reappears on its next hook.
+    public static func noting(editor: String, of session: String, in list: [[String]]) -> [[String]] {
+        Array((list.filter { $0.first != session } + [[session, editor]]).suffix(200))
     }
 
     /// Until you tick "Do not ask me again", VS Code asks before a link reaches the extension, and a typed reply would answer that.

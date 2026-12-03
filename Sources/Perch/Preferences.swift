@@ -47,8 +47,10 @@ enum Prefs {
     /// {"kind": "cmux"} or {"kind": "agterm"}. A session that stopped reopens there.
     /// The editor (a bundle id) whose extension runs a session, seen through its hooks: Cursor runs the same extensions as VS Code.
     static var editors: [String: String] {
-        get { d.dictionary(forKey: "editors") as? [String: String] ?? [:] }
-        set { d.set(newValue.count > 300 ? Dictionary(uniqueKeysWithValues: newValue.prefix(200).map { ($0.key, $0.value) }) : newValue, forKey: "editors") }
+        Dictionary((d.array(forKey: "editors") as? [[String]] ?? []).compactMap { $0.count == 2 ? ($0[0], $0[1]) : nil }, uniquingKeysWith: { _, b in b })
+    }
+    static func noteEditor(_ editor: String, of session: String) {
+        d.set(VSCode.noting(editor: editor, of: session, in: d.array(forKey: "editors") as? [[String]] ?? []), forKey: "editors")
     }
     static var places: [String: [String: String]] {
         get { d.dictionary(forKey: "places") as? [String: [String: String]] ?? [:] }

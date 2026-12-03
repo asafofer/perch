@@ -22,7 +22,9 @@ final class RealSessionProvider: SessionProviding, @unchecked Sendable {
     private let scanner = SessionScanner()
 
     func parkedProjects() -> [Project] {
-        var all = scanner.claude(limit: maxProjects) + scanner.codex(limit: maxProjects) + scanner.opencode(limit: maxProjects) + scanner.pi(limit: maxProjects) + scanner.omp(limit: maxProjects) + scanner.muse(limit: maxProjects) + scanner.cursor(limit: maxProjects)
+        let placesOff = Prefs.placesOff, editors = Prefs.editors
+        let showsVSCode: (String) -> Bool = { !placesOff.contains("vscode") && VSCode.isHost(editors[$0]) }
+        var all = scanner.claude(limit: maxProjects, showsVSCode: showsVSCode) + scanner.codex(limit: maxProjects, showsVSCode: showsVSCode) + scanner.opencode(limit: maxProjects) + scanner.pi(limit: maxProjects) + scanner.omp(limit: maxProjects) + scanner.muse(limit: maxProjects) + scanner.cursor(limit: maxProjects)
             + scanner.tasks(limit: maxProjects) + scanner.chats(limit: maxProjects, words: isEnabled(Agent.chat.id))
             + scanner.grokBots(limit: maxProjects, sidebar: isEnabled(Agent.grokbot.id) ? GrokBotWindow.sidebar() : []) + scanner.dots(limit: maxProjects)
         all.sort { $0.last > $1.last }
@@ -36,10 +38,7 @@ final class RealSessionProvider: SessionProviding, @unchecked Sendable {
         lock.lock(); _counts = perApp.mapValues { Count(count: $0.names.count, names: $0.names) }; lock.unlock()
         // Small talk in a terminal takes no real session's place: it is matched to the running agents with the rest (so its
         // process does not claim another session in that folder), then kept only if one of them runs it.
-        let placesOff = Prefs.placesOff
-        let editors = Prefs.editors
-        let on = all.filter { isEnabled($0.project.app) && !Self.inPlaceOff($0.project, off: placesOff)
-            && (!$0.project.vscode || VSCode.isHost(editors[$0.project.sessionId ?? $0.project.id])) }
+        let on = all.filter { isEnabled($0.project.app) && !Self.inPlaceOff($0.project, off: placesOff) }
         var out = (Array(on.filter { !$0.project.smallTalk }.prefix(maxProjects)) + on.filter(\.project.smallTalk)).sorted { $0.last > $1.last }
         if out.contains(where: { $0.project.terminal }) {
             var projects = out.map(\.project)

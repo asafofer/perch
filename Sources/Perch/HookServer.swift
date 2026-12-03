@@ -78,7 +78,7 @@ final class HookServer: @unchecked Sendable {
         guard var event = HookEvent.parse(agent: parts[0], event: parts[1], body: body, requestId: id, pid: headers["x-perch-pid"].flatMap { Int32($0) }) else { Self.respond(c, Data()); return }
         if let pid = event.pid { SessionPids.note(event.sessionId, pid: pid) }
         let editor = event.pid.flatMap(VSCodeApp.editor(of:))
-        if let editor, Prefs.editors[event.sessionId] != editor { Prefs.editors[event.sessionId] = editor }
+        if let editor, Prefs.editors[event.sessionId] != editor { Prefs.noteEditor(editor, of: event.sessionId) }
         // Only the Claude app runs this hook alongside its own prompt, and Perch's OpenCode plugin asks without blocking
         // OpenCode's. Anywhere else (a terminal, `claude -p`) the prompt waits for the hook, so holding it would freeze the
         // session: those are answered at once, with no decision.
