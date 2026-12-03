@@ -4,7 +4,7 @@ import PerchCore
 
 /// VS Code hands an extension's link to the window in front, so the session's folder comes first ([spike](../../docs/spikes/vscode.md)).
 enum VSCodeApp {
-    /// `exact` only when the chat surely has the cursor: a window already open on its folder, no other folder of that name, and no "Allow ... URI?" dialog.
+    /// `exact` when a window was already open on its folder, no other folder has that name, and no "Allow ... URI?" dialog comes: the chat in focus is not read.
     nonisolated static func open(folder: String, agent: String, link: URL?) -> (opened: Bool, exact: Bool) {
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: VSCode.bundle) else { return (false, false) }
         let name = URL(fileURLWithPath: folder).lastPathComponent

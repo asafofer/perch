@@ -35,6 +35,23 @@ public enum VSCode {
         lines.split(separator: "\n").reversed().lazy.compactMap { value(key, $0) }.first
     }
 
+    /// Where the session runs now: a transcript resumed elsewhere keeps its first lines.
+    public static func lastEntrypoint(transcript: URL) -> String? {
+        guard let h = try? FileHandle(forReadingFrom: transcript) else { return nil }
+        defer { try? h.close() }
+        let size = (try? h.seekToEnd()) ?? 0
+        var window: UInt64 = 65_536
+        while true {
+            let from = size > window ? size - window : 0
+            try? h.seek(toOffset: from)
+            var data = h.readDataToEndOfFile()
+            if from > 0, let nl = data.firstIndex(of: 0x0A) { data = data[(nl + 1)...] } else if from > 0 { data = Data() }
+            if let e = last("entrypoint", in: String(decoding: data, as: UTF8.self)) { return e }
+            if from == 0 { return nil }
+            window *= 4
+        }
+    }
+
     private static func value(_ key: String, _ line: Substring) -> String? {
         ((try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any])?[key] as? String
     }

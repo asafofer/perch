@@ -208,6 +208,15 @@ private final class VSCodeHome {
         #expect(VSCode.noting(editor: VSCode.bundle, of: "quiet", in: list, listable: { [] }) == [["gone", cursor], [fresh, cursor], [stale, cursor], ["quiet", VSCode.bundle]])
     }
 
+    @Test func theLatestEntrypointIsReadFromARecordOfAnySize() {
+        let h = VSCodeHome(), big = String(repeating: "x", count: 300_000)
+        h.write("a.jsonl", [#"{"type":"user","entrypoint":"cli"}"#, #"{"type":"assistant","entrypoint":"claude-vscode","message":{"content":"\#(big)"}}"#])
+        #expect(VSCode.lastEntrypoint(transcript: h.url.appendingPathComponent("a.jsonl")) == "claude-vscode")
+        h.write("b.jsonl", [#"{"type":"user","entrypoint":"claude-vscode","message":{"content":"\#(big)"}}"#, #"{"type":"user","entrypoint":"cli"}"#])
+        #expect(VSCode.lastEntrypoint(transcript: h.url.appendingPathComponent("b.jsonl")) == "cli")
+        #expect(VSCode.lastEntrypoint(transcript: h.url.appendingPathComponent("none.jsonl")) == nil)
+    }
+
     @Test func linksVSCodeOpensWithoutAsking() throws {
         let h = VSCodeHome(), db = h.url.appendingPathComponent("state.vscdb")
         var c: OpaquePointer?

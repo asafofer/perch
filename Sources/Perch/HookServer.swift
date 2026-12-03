@@ -133,14 +133,9 @@ final class HookServer: @unchecked Sendable {
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.onEvent?(sent) } }
     }
 
-    /// Where the session runs now: a transcript resumed elsewhere keeps its first lines.
     private static func lastEntrypoint(of body: Data) -> String? {
-        guard let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let path = o["transcript_path"] as? String,
-              let h = FileHandle(forReadingAtPath: path) else { return nil }
-        defer { try? h.close() }
-        let size = (try? h.seekToEnd()) ?? 0
-        try? h.seek(toOffset: size > 65_536 ? size - 65_536 : 0)
-        return VSCode.last("entrypoint", in: String(decoding: h.readDataToEndOfFile(), as: UTF8.self))
+        guard let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any], let path = o["transcript_path"] as? String else { return nil }
+        return VSCode.lastEntrypoint(transcript: URL(fileURLWithPath: path))
     }
 
     /// Request path, body and headers (names in lowercase) of a small HTTP POST. Nil when it is not one.
