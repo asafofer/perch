@@ -33,6 +33,26 @@ import Foundation
         guard case .asks(let a)? = event("PermissionRequest", #"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"npm run build\nnpm test","description":"Build"}}"#)?.kind else { Issue.record("not an ask"); return }
         #expect(a.title == "Claude wants to run a command"); #expect(a.subject == "npm run build"); #expect(a.kind == .permission); #expect(a.answerable)
     }
+    @Test func codexInAutoModeAsksNothingOfYou() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("rollout.jsonl")
+        func ask(after lines: [String]) throws -> HookEvent? {
+            try lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+            return event("PermissionRequest", #"{"session_id":"s","tool_name":"exec_command","tool_input":{"cmd":"set -e"},"transcript_path":"\#(file.path)"}"#, agent: "codex")
+        }
+        let auto = #"{"type":"turn_context","payload":{"approval_policy":"on-request","approvals_reviewer":"auto_review"}}"#
+        let you = #"{"type":"turn_context","payload":{"requested_approvals_reviewer":"auto_review","approvals_reviewer":"user"}}"#
+        #expect(try ask(after: [auto]) == nil)
+        // The newest turn counts: switched back to asking you.
+        #expect(try ask(after: [auto, you]) != nil)
+        #expect(try ask(after: [you, auto]) == nil)
+        // No file to read: shown, as before.
+        try FileManager.default.removeItem(at: file)
+        #expect(event("PermissionRequest", #"{"session_id":"s","tool_name":"shell","transcript_path":"/nowhere.jsonl"}"#, agent: "codex") != nil)
+    }
+
     @Test func codexCommandsAreUnwrappedButAnsweredInTheApp() {
         guard case .asks(let a)? = event("PermissionRequest", #"{"session_id":"s","tool_name":"shell","tool_input":{"command":["bash","-lc","rm -rf build"]}}"#, agent: "codex")?.kind else { Issue.record("not an ask"); return }
         #expect(a.title == "Codex wants to run a command"); #expect(a.subject == "rm -rf build"); #expect(!a.answerable)

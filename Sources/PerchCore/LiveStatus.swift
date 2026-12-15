@@ -41,6 +41,8 @@ public struct HookEvent: Equatable, Sendable {
         case "UserPromptSubmit": kind = .started
         case "PostToolUse": kind = .toolRan(tool: o["tool_name"] as? String ?? "")
         case "PermissionRequest":
+            // Codex in auto mode runs this hook, then lets its own reviewer decide: nothing waits on you.
+            if agent == Agent.codex.id, let t = o["transcript_path"] as? String, CodexReview.autoReviews(transcript: URL(fileURLWithPath: t)) { return nil }
             var a = Ask(id: requestId, agent: agent, tool: o["tool_name"] as? String ?? "tool", input: o["tool_input"] as? [String: Any] ?? [:])
             a.helper = helper
             kind = .asks(a)
@@ -357,5 +359,23 @@ extension Project {
         let heard = Recap.said(live.outcome)
         p.said = heard.map { h in said.map { $0.hasSuffix(h) ? $0 : h } ?? h } ?? said
         return p
+    }
+}
+
+/// Codex's auto mode (`approvals_reviewer = "auto_review"`) still runs the PermissionRequest hook before its reviewer
+/// settles the request itself. The hook's body does not say which mode is on; the session's file does, on every turn.
+public enum CodexReview {
+    static let key = Data(#""approvals_reviewer":""#.utf8)
+
+    public static func autoReviews(transcript: URL) -> Bool {
+        guard let data = try? Data(contentsOf: transcript, options: .mappedIfSafe) else { return false }
+        return reviewer(in: data) == "auto_review"
+    }
+
+    /// The reviewer the newest turn ran with. `requested_approvals_reviewer` is not matched: the key starts with its quote.
+    public static func reviewer(in data: Data) -> String? {
+        guard let r = data.range(of: key, options: .backwards),
+              let end = data[r.upperBound...].firstIndex(of: UInt8(ascii: "\"")) else { return nil }
+        return String(decoding: data[r.upperBound..<end], as: UTF8.self)
     }
 }
