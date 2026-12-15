@@ -17,6 +17,7 @@ enum AppIcons {
         "conductor": (ConductorApp.bundle, "/Applications/Conductor.app"),
         // Personal agents: Grok Bot's own app, and Dots in the ChatGPT app (the Codex app's bundle; its newest copy has Dots).
         "grokbot": ("com.anysphere.sand", "/Applications/Grok Bot.app"),
+        "duet": ("com.anthropic.aibo.macOS", "/Applications/Claude Duet.app"),
         "dots": ("com.openai.codex", "/Applications/Codex.app"),
         "xcode": ("com.apple.dt.Xcode", "/Applications/Xcode.app"),
         "numbers": ("com.apple.iWork.Numbers", "/Applications/Numbers.app"),
