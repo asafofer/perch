@@ -4,14 +4,15 @@ import AppKit
 /// Duet's own asset catalog, its wash (`channelGlyphWash_<glyph>`) filled faintly with the channel's colour and its line
 /// (`channelGlyphLine_<glyph>`) in that colour. Read from the installed app, never shipped with Perch.
 enum DuetIcons {
-    /// Duet's channel colours, as its sidebar draws a channel's line with its window in front. Cactus, heather, mineral, rose
-    /// and cornflower were sampled from channels (1.261214), clay from Duet's own accent. The rest are not written anywhere
-    /// Perch can read: near matches by name, at the same lightness, until a channel wears one.
+    /// Duet's channel colours, from its own colour scale (built in code in `Aibo`, 1.261214; sRGB). A channel's line in the
+    /// sidebar in dark mode is one step of its hue: cactus green, heather violet, mineral teal, rose pink, cornflower blue,
+    /// clay orange, each checked against a channel on screen. Plum, ochre, clover and jade are the values Duet's tint table
+    /// gives those names; no channel here wears one yet, so the sidebar's step for them is not checked.
     static let colors: [String: NSColor] = [
-        "cactus": GrokBotAvatars.hex(0x83C977), "heather": GrokBotAvatars.hex(0xB5AEEE), "mineral": GrokBotAvatars.hex(0x70CBB4),
-        "rose": GrokBotAvatars.hex(0xE69AB9), "cornflower": GrokBotAvatars.hex(0x8AB9EF), "clay": GrokBotAvatars.hex(0xE9A075),
-        "plum": GrokBotAvatars.hex(0xD29BD6), "ochre": GrokBotAvatars.hex(0xE2C27A), "clover": GrokBotAvatars.hex(0xA6D67E),
-        "jade": GrokBotAvatars.hex(0x6FCFC6),
+        "cactus": GrokBotAvatars.hex(0x72D071), "heather": GrokBotAvatars.hex(0xB8ABF7), "mineral": GrokBotAvatars.hex(0x50D3B7),
+        "rose": GrokBotAvatars.hex(0xF297BB), "cornflower": GrokBotAvatars.hex(0x84B9F3), "clay": GrokBotAvatars.hex(0xF39E77),
+        "plum": GrokBotAvatars.hex(0x827DBD), "ochre": GrokBotAvatars.hex(0xE49C06), "clover": GrokBotAvatars.hex(0x72D071),
+        "jade": GrokBotAvatars.hex(0x00B894),
     ]
     static let fallback = NSColor(white: 0.62, alpha: 1)
     static let bundle = "Contents/Resources/AiboPackage_AiboFeatureCore.bundle"

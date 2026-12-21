@@ -41,3 +41,23 @@ All data lives in the group container `~/Library/Group Containers/Q6L2SF6YDW.com
   Not driven.
 - **Running.** One app process, `Aibo`; channels run in the cloud.
 - **New session ✗, pull requests ✗.** Channels are made in the app; no `gh` output reaches this Mac.
+
+## Channel colours
+
+Not an asset: no `.car` in the app holds them. `Aibo` builds its colour scale in code (around `0x108547000`, each step as sRGB
+doubles, two variants picked by a flag; the second is the one drawn). Read out by following the instructions, not by
+sampling the screen. A channel's line in the sidebar, dark mode, checked against channels on screen (a screenshot is
+Display P3, so convert before comparing):
+
+| `color` | hue | value |
+|---|---|---|
+| cactus | green | `#72D071` |
+| heather | violet | `#B8ABF7` |
+| mineral | teal | `#50D3B7` |
+| rose | pink | `#F297BB` |
+| cornflower | blue | `#84B9F3` |
+| clay | orange | `#F39E77` |
+
+Plum `#827DBD`, ochre `#E49C06`, clover `#72D071` and jade `#00B894` come from the tint switch at `0x105e06ae8` (the one that
+gives clay, cactus, heather, mineral and plum their brand colours). No channel here wears one, so the sidebar's own step
+for them is not checked.
