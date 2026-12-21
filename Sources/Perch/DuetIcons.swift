@@ -4,13 +4,14 @@ import AppKit
 /// Duet's own asset catalog, its wash (`channelGlyphWash_<glyph>`) filled faintly with the channel's colour and its line
 /// (`channelGlyphLine_<glyph>`) in that colour. Read from the installed app, never shipped with Perch.
 enum DuetIcons {
-    /// Duet's channel colours. Cactus, heather, mineral and rose were sampled from its sidebar in dark mode (1.261214); the
-    /// others are not written anywhere Perch can read, so they are near matches by name until a channel wears one.
+    /// Duet's channel colours, as its sidebar draws a channel's line with its window in front. Cactus, heather, mineral, rose
+    /// and cornflower were sampled from channels (1.261214), clay from Duet's own accent. The rest are not written anywhere
+    /// Perch can read: near matches by name, at the same lightness, until a channel wears one.
     static let colors: [String: NSColor] = [
-        "cactus": GrokBotAvatars.hex(0x64915C), "heather": GrokBotAvatars.hex(0x7A759A), "mineral": GrokBotAvatars.hex(0x568B7E),
-        "rose": GrokBotAvatars.hex(0xA37285), "clay": GrokBotAvatars.hex(0xB0735A), "plum": GrokBotAvatars.hex(0x8E6A8F),
-        "ochre": GrokBotAvatars.hex(0xA88A4E), "cornflower": GrokBotAvatars.hex(0x6E82B0), "clover": GrokBotAvatars.hex(0x6E9468),
-        "jade": GrokBotAvatars.hex(0x4F9184),
+        "cactus": GrokBotAvatars.hex(0x83C977), "heather": GrokBotAvatars.hex(0xB5AEEE), "mineral": GrokBotAvatars.hex(0x70CBB4),
+        "rose": GrokBotAvatars.hex(0xE69AB9), "cornflower": GrokBotAvatars.hex(0x8AB9EF), "clay": GrokBotAvatars.hex(0xE9A075),
+        "plum": GrokBotAvatars.hex(0xD29BD6), "ochre": GrokBotAvatars.hex(0xE2C27A), "clover": GrokBotAvatars.hex(0xA6D67E),
+        "jade": GrokBotAvatars.hex(0x6FCFC6),
     ]
     static let fallback = NSColor(white: 0.62, alpha: 1)
     static let bundle = "Contents/Resources/AiboPackage_AiboFeatureCore.bundle"
