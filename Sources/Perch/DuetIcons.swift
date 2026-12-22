@@ -46,7 +46,9 @@ enum DuetIcons {
         rep.size = size
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        let r = NSRect(origin: .zero, size: size)
+        // The glyph fills its own canvas edge to edge; an app icon fills about 81% of its box. Drawn at that size, a channel
+        // sits level with the app icons beside it in the list.
+        let side = (px * 0.82).rounded(), r = NSRect(x: (px - side) / 2, y: (px - side) / 2, width: side, height: side)
         if let wash { tint(wash, color.withAlphaComponent(0.28), r) }
         tint(line, color, r)
         NSGraphicsContext.restoreGraphicsState()
