@@ -20,11 +20,6 @@ enum DuetIcons {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var drawn: [String: String?] = [:]
 
-    /// The avatar key a channel wears: "duet:<glyph>:<colour>", from `Aibo-Channels-Kept`'s `icon` ("Aibo2_heart") and `color`.
-    static func look(icon: String, color: String) -> String {
-        "duet:" + (icon.hasPrefix("Aibo2_") ? String(icon.dropFirst(6)) : icon) + ":" + color
-    }
-
     /// "heart:mineral" as a PNG data URL, or nil when Duet is not installed or has no such glyph.
     static func dataURL<S: StringProtocol>(_ look: S) -> String? {
         let key = String(look)

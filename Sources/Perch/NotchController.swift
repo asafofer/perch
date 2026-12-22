@@ -331,6 +331,14 @@ final class NotchController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
             default: return ([], all)
             }
         case Restorer.codexApp: return ([], Focus.inCodexApp(projects.filter { $0.conductor == nil }))
+        case Restorer.duetApp:
+            // Its window's title names the channel; read off the main thread would be better, but it is one attribute.
+            let r = Focus.inDuet(projects, shown: projects.contains { $0.app == Agent.duet.id } ? DuetWindow.shown() : nil)
+            if ProcessInfo.processInfo.environment["PERCH_TRACE"] != nil {
+                let line = "duet in front -> sure \(r.sure.sorted()) maybe \(r.maybe.count)"
+                if line != traced { traced = line; NSLog("Perch in: \(line)") }
+            }
+            return r
         case Restorer.grokBotApp:
             let bots = Focus.inGrokBot(projects)
             if ProcessInfo.processInfo.environment["PERCH_TRACE"] != nil {
