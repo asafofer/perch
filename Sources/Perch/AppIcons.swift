@@ -17,6 +17,7 @@ enum AppIcons {
         "conductor": (ConductorApp.bundle, "/Applications/Conductor.app"),
         // Personal agents: Grok Bot's own app, and Dots in the ChatGPT app (the Codex app's bundle; its newest copy has Dots).
         "grokbot": ("com.anysphere.sand", "/Applications/Grok Bot.app"),
+        "duet": ("com.anthropic.aibo.macOS", "/Applications/Claude Duet.app"),
         "dots": ("com.openai.codex", "/Applications/Codex.app"),
         "xcode": ("com.apple.dt.Xcode", "/Applications/Xcode.app"),
         "numbers": ("com.apple.iWork.Numbers", "/Applications/Numbers.app"),
@@ -111,7 +112,7 @@ enum AgentPresence {
         let folders: [String: [String]] = [
             "claude": [home + "/.claude"], "codex": [home + "/.codex"],
             "opencode": [home + "/.local/share/opencode/opencode.db"], "pi": [home + "/.pi/agent"], "omp": [home + "/.omp/agent"], "muse": [home + "/.local/share/muse/sessions"],
-            "grokbot": [home + "/Library/Application Support/Grok Bot/sand-client-persistence"], "dots": [home + "/.codex/.codex-global-state.json"], "cursor": [home + "/.cursor/projects"],
+            "grokbot": [home + "/Library/Application Support/Grok Bot/sand-client-persistence"], "dots": [home + "/.codex/.codex-global-state.json"], "duet": [DuetStore.container(home: URL(fileURLWithPath: home)).path], "cursor": [home + "/.cursor/projects"],
             "cowork": [home + "/Library/Application Support/Claude/IndexedDB/https_claude.ai_0.indexeddb.blob"],
             "chat": [home + "/Library/Application Support/Claude/IndexedDB/https_claude.ai_0.indexeddb.blob"],
         ]

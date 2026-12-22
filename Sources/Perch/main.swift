@@ -30,6 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var icons = AppIcons.all().merging(AppIcons.designFiles(wallpaper: out.deletingLastPathComponent().appendingPathComponent("wallpapers/blue-distortion-1.webp"))) { a, _ in a }
             // The design page's sample Grok Bot bots wear these avatars.
             for look in ["tablet:yellow", "tablet:violet", "blob:black", "teardrop:magenta"] { icons["avatar:" + look] = GrokBotAvatars.dataURL(look) }
+            // And its sample Claude Duet channels wear Duet's own glyphs in their colours.
+            for look in ["heart:mineral", "briefcase:heather", "dollarSign:cactus", "checklist:rose", "plane:cornflower"] { icons["avatar:duet:" + look] = DuetIcons.dataURL(look) }
             do { try JSONSerialization.data(withJSONObject: icons, options: [.sortedKeys]).write(to: out); print("wrote \(out.path)") }
             catch { print("could not write \(out.path): \(error)") }
             exit(0)

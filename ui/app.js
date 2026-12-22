@@ -90,7 +90,7 @@
   function Kbd(t, onPrimary) { return '<kbd class="pointer-events-none inline-flex h-4 ' + (/^</.test(t) ? 'min-w-[28px] justify-end' : 'min-w-4 justify-center') + ' items-center rounded-sm px-1 font-sans text-[10.5px] font-medium select-none ' + (onPrimary ? 'bg-primary-foreground/15 text-primary-foreground shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]' : 'bg-muted text-muted-foreground shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]') + '">' + (/^</.test(t) ? '\u200b' : '') + t + '</kbd>'; }
   var icons = {};
   /* each agent's name, and the short one sentences and buttons use */
-  var AGENTS = { claude: ['Claude Code', 'Claude'], codex: ['Codex', 'Codex'], opencode: ['OpenCode', 'OpenCode'], pi: ['pi', 'pi'], omp: ['Oh My Pi', 'Oh My Pi'], cursor: ['Cursor', 'Cursor'], muse: ['Muse', 'Muse'], dots: ['Dots', 'Dots'], grokbot: ['Grok Bot', 'Grok Bot'], cowork: ['Claude tasks', 'Claude'], chat: ['Claude chats', 'Claude'] };
+  var AGENTS = { claude: ['Claude Code', 'Claude'], codex: ['Codex', 'Codex'], opencode: ['OpenCode', 'OpenCode'], pi: ['pi', 'pi'], omp: ['Oh My Pi', 'Oh My Pi'], cursor: ['Cursor', 'Cursor'], muse: ['Muse', 'Muse'], dots: ['Dots', 'Dots'], grokbot: ['Grok Bot', 'Grok Bot'], duet: ['Claude Duet', 'Duet'], cowork: ['Claude tasks', 'Claude'], chat: ['Claude chats', 'Claude'] };
   function agentName(k) { return (AGENTS[k] || AGENTS.claude)[0]; }
   function agentShort(k) { return (AGENTS[k] || AGENTS.claude)[1]; }
   /* Agents and the apps they run in are all listed alike, in alphabetical order (onboarding's apps step, Settings, Agents).
@@ -100,7 +100,7 @@
   /* The apps step lists agents by how they are used, each kind under a small label, alphabetical inside it. An id no kind
      names joins the first. */
   var KINDS = [['Terminal agents', ['claude', 'codex', 'muse', 'omp', 'opencode', 'pi'], 'term'], ['Coding apps', ['conductor', 'cursor'], 'codeXml'],
-    ['Personal agents', ['chat', 'cowork', 'dots', 'grokbot'], 'chat'], ['Terminals', ['agterm', 'cmux', 'herdr', 'tmux'], 'squareTerm']];
+    ['Personal agents', ['chat', 'cowork', 'dots', 'duet', 'grokbot'], 'chat'], ['Terminals', ['agterm', 'cmux', 'herdr', 'tmux'], 'squareTerm']];
   function byKind(list) {
     var kindOf = function (id) { for (var k = 0; k < KINDS.length; k++) if (KINDS[k][1].indexOf(id) >= 0) return k; return 0; };
     return KINDS.map(function (k, n) { return { name: k[0], icon: k[2], items: list.filter(function (x) { return kindOf(x.id) === n; }) }; }).filter(function (g) { return g.items.length; });
@@ -4550,7 +4550,12 @@
         asked: 'The checkout test fails one run in five. Find out why and fix it.', said: 'I can reproduce it: one run in five, always on the card step. I am bisecting the last ten commits now.' },
       /* Oh My Pi (omp), a fork of pi, in a terminal like pi: Ghostty's icon with its mark on the corner */
       { id: 'ompfix', name: 'lint-rules', via: 'ghostty', branch: 'main', away: '9m', at: '11:55 AM', headline: 'You were tightening the lint rules.', context: 'Two rules now report the line they fire on, and the autofix leaves comments alone.', next: 'Run the rules across the monorepo', topic: 'Tighten the lint rules', app: 'omp', attention: false, fresh: true, line: 'Finished 9m ago', status: { kind: 'done', text: 'Oh My Pi finished', app: 'omp' },
-        asked: 'Make the two noisy rules report the line, and stop the autofix from touching comments.', said: 'Both rules now report the exact line, and the autofix skips comments. The tests cover each.\n\nNext: run the rules across the monorepo.' }
+        asked: 'Make the two noisy rules report the line, and stop the autofix from touching comments.', said: 'Both rules now report the exact line, and the autofix skips comments. The tests cover each.\n\nNext: run the rules across the monorepo.' },
+      /* Claude Duet: a personal agent in the cloud, one row per channel, the channel's name as the title and its topic under it */
+      { id: 'duetgym', avatar: 'avatar:duet:heart:mineral', name: '', branch: '', away: '6m', at: '11:58 AM', headline: 'Training plan, workouts and progress', context: 'It logged today\u2019s session and moved the leg day to Thursday.', next: '', topic: 'gym', app: 'duet', attention: false, fresh: true, line: 'Replied 6m ago', status: { kind: 'done', text: 'Claude Duet replied', app: 'duet' },
+        asked: 'Log today: bench 60 for 3 by 8, and move leg day, my knee is sore.', said: 'Logged: bench press 60 kg, 3 sets of 8, up 2.5 kg from last week. Leg day moves to Thursday, and I swapped squats for leg press so the knee gets a lighter week.' },
+      { id: 'duetbiz', avatar: 'avatar:duet:briefcase:heather', name: '', branch: '', away: '1h', at: '10:58 AM', headline: 'Business planning and clients', context: 'It drafted the proposal for the new client and left the price for you.', next: '', topic: 'business', app: 'duet', attention: false, fresh: false, line: 'Replied 1h ago', status: { kind: 'done', text: 'Claude Duet replied', app: 'duet' },
+        asked: 'Draft the proposal for the new client, same shape as the last one.', said: 'The proposal is drafted in the same shape as the last one. I left the price blank for you to set.' }
     ];
     /* sample pull requests: one of each state */
     var PR0 = 'asafofer/perch', DEMO_PR = { onboarding: [{ number: 452, url: 'https://github.com/asafofer/perch/pull/452', title: 'Per-chat audience override', repo: PR0, url: 'https://github.com/asafofer/perch/pull/452', state: 'open', checks: 'running' }],

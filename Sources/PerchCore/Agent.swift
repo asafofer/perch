@@ -40,7 +40,9 @@ public struct Agent: Equatable, Sendable {
     /// ChatGPT app). Read from their apps' saved state: no command, no hooks, nothing answered from the notch.
     public static let grokbot = Agent(id: "grokbot", name: "Grok Bot", short: "Grok Bot", resumeCommand: "", answersFromNotch: false)
     public static let dots = Agent(id: "dots", name: "Dots", short: "Dots", resumeCommand: "", answersFromNotch: false)
-    public static let all = [claude, codex, opencode, pi, omp, muse, cursor, cowork, chat, grokbot, dots]
+    /// Claude Duet, Anthropic's personal agent app: each channel one long chat in the cloud, read from the app's saved state.
+    public static let duet = Agent(id: "duet", name: "Claude Duet", short: "Duet", resumeCommand: "", answersFromNotch: false)
+    public static let all = [claude, codex, opencode, pi, omp, muse, cursor, cowork, chat, grokbot, dots, duet]
 
     /// The agent with that id; Claude for anything unknown (sample data).
     public static func of(_ id: String) -> Agent { all.first { $0.id == id } ?? claude }

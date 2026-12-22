@@ -1,7 +1,7 @@
 import AppKit
 import PerchCore
 
-/// Reads the recent sessions of Claude Code, Codex, OpenCode, pi, Oh My Pi, Muse, Cursor, Grok Bot and Dots and turns each into a card. One row per session.
+/// Reads the recent sessions of Claude Code, Codex, OpenCode, pi, Oh My Pi, Muse, Cursor, Grok Bot, Dots and Claude Duet and turns each into a card. One row per session.
 final class RealSessionProvider: SessionProviding, @unchecked Sendable {
     /// The list shows five rows at a time and scrolls for the rest.
     var maxProjects = 15
@@ -24,7 +24,7 @@ final class RealSessionProvider: SessionProviding, @unchecked Sendable {
     func parkedProjects() -> [Project] {
         var all = scanner.claude(limit: maxProjects) + scanner.codex(limit: maxProjects) + scanner.opencode(limit: maxProjects) + scanner.pi(limit: maxProjects) + scanner.omp(limit: maxProjects) + scanner.muse(limit: maxProjects) + scanner.cursor(limit: maxProjects)
             + scanner.tasks(limit: maxProjects) + scanner.chats(limit: maxProjects, words: isEnabled(Agent.chat.id))
-            + scanner.grokBots(limit: maxProjects, sidebar: isEnabled(Agent.grokbot.id) ? GrokBotWindow.sidebar() : []) + scanner.dots(limit: maxProjects)
+            + scanner.grokBots(limit: maxProjects, sidebar: isEnabled(Agent.grokbot.id) ? GrokBotWindow.sidebar() : []) + scanner.dots(limit: maxProjects) + scanner.duet(limit: maxProjects)
         all.sort { $0.last > $1.last }
         var perApp: [String: (seen: Set<String>, names: [String])] = [:]
         for item in all where !item.project.smallTalk {
@@ -149,6 +149,7 @@ enum Landing {
 @MainActor
 enum Restorer {
     nonisolated static let claudeApp = "com.anthropic.claudefordesktop", codexApp = "com.openai.codex", opencodeApp = "ai.opencode.desktop", cursorApp = CursorApp.bundle, conductorApp = ConductorApp.bundle, grokBotApp = GrokBotWindow.bundle
+    nonisolated static let duetApp = DuetWindow.bundle
 
     /// `done` runs on the main thread once the session is on its way.
     static func resume(_ p: Project, then done: @escaping @MainActor (Landing) -> Void = { _ in }) {
@@ -197,6 +198,15 @@ enum Restorer {
             if let id = p.sessionId, let url = URL(string: "codex://threads/\(id)") { NSWorkspace.shared.open(url); done(.app(codexApp, exact: true)) }
             else if let app = AppIcons.url("codex") { NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration()); done(.app(codexApp, exact: false)) }
             else { done(.none) }
+            return
+        }
+        if p.app == Agent.duet.id {
+            // No link opens a channel: its row is chosen in Duet's sidebar. Its window is read, so this waits off the main thread.
+            let name = p.topic
+            DispatchQueue.global(qos: .userInitiated).async {
+                let exact = DuetWindow.open(channel: name)
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(.app(duetApp, exact: exact)) } }
+            }
             return
         }
         if p.app == Agent.grokbot.id || p.app == Agent.dots.id, let url = link(p) {

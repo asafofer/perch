@@ -68,6 +68,7 @@ public final class SessionScanner: @unchecked Sendable {
     let claudeWords: ClaudeWords
     let dotsStore: DotsStore
     let grokStore: GrokBotStore
+    let duetStore: DuetStore
 
     /// The Claude app's tasks and chats are read from `home` unless given, so a test's home folder holds them too.
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser, desktop: DesktopSessions = .shared, conductor: ConductorSessions = .shared,
@@ -78,6 +79,7 @@ public final class SessionScanner: @unchecked Sendable {
         self.claudeWords = ClaudeWords(idb: idb)
         self.dotsStore = DotsStore(url: home.appendingPathComponent(".codex/.codex-global-state.json"))
         self.grokStore = GrokBotStore(root: home.appendingPathComponent("Library/Application Support/Grok Bot/sand-client-persistence"))
+        self.duetStore = DuetStore(container: DuetStore.container(home: home))
     }
 
     /// Reading a session tail is the slow part, so a file is only read again when it changed.
@@ -263,6 +265,17 @@ public final class SessionScanner: @unchecked Sendable {
             var d = words ?? SessionDigest()
             d.sessionId = b.id; d.title = b.name; d.lastTimestamp = b.lastActivity
             return (Recap.grokBot(b, words: words, now: now), d, nil, b.lastActivity)
+        }
+    }
+
+    /// Claude Duet's channels, from its app's saved state (`DuetStore`). A channel's words are parsed again only when its file changed.
+    public func duet(limit: Int, now: Date = Date()) -> [Found] {
+        let cutoff = now.addingTimeInterval(-Double(maxAgeDays) * 86_400), store = duetStore
+        return store.channels().filter { $0.lastActivity > cutoff }.prefix(limit).map { c in
+            let words = store.words(channel: c.id)
+            var d = words ?? SessionDigest()
+            d.sessionId = c.id; d.title = c.name; d.lastTimestamp = c.lastActivity
+            return (Recap.duet(c, words: words, now: now), d, nil, c.lastActivity)
         }
     }
 

@@ -29,8 +29,10 @@ public struct SessionDigest: Equatable, Sendable {
     public var interrupted = false
     /// When you stopped it, while `interrupted`.
     public var stoppedAt: Date?
-    /// The turn ended on an error (OpenCode, pi), and you have not written since: what went wrong.
+    /// The turn ended on an error (OpenCode, pi, Codex out of credits), and you have not written since: what went wrong.
     public var failed: String?
+    /// When the transcript shows the turn over (Codex's `task_complete`, `turn_aborted`), until the next one starts.
+    public var turnEndedAt: Date?
     /// The last thing you asked that says something: "yes", "ok go ahead" and "push it" are skipped.
     public var lastAsk: String?
     /// The agent used a tool (edited, ran, searched) somewhere in the part of the session that was read.
@@ -461,6 +463,7 @@ public enum Recap {
         // A question the transcript shows still open: the card shows it and its choices even when no hook said so.
         if d.turnOpen, let t = d.pendingTool, var q = Ask(pending: t, agent: agent.id) { q.transcriptAt = t.at ?? last; p.ask = q }
         p.stoppedAt = d.interrupted ? d.stoppedAt : nil
+        p.turnEndedAt = d.turnEndedAt
         p.toolOpen = d.turnOpen && d.pendingTool != nil
         // At work with its turn over: it waits on what it left in the background.
         p.waiting = working && !d.turnOpen
@@ -551,6 +554,34 @@ public enum Recap {
         p.askedLast = words?.lastRole == "user"
         // Its question is answered by sending the choice as your next message, which Perch can do (`pasteReply`).
         if var q = asks { q.transcriptAt = b.lastActivity; q.answerable = q.kind == .question && !q.questions.isEmpty && q.questions.allSatisfy { (1...9).contains($0.options.count) }; p.ask = q; if q.answerable { p.headline = "" } }
+        return p
+    }
+
+    /// A Claude Duet channel: one long chat, named after the channel, its topic the line under the name. Duet writes down no
+    /// state for a channel, so its words say it: you wrote last and it is at work for a few minutes; it replied, which is news
+    /// until you read it in Duet; a reply you have not read that ends on a question waits for you.
+    public static func duet(_ c: DuetStore.Channel, words: SessionDigest?, now: Date, calendar: Calendar = .current) -> Project {
+        let a = Agent.duet.id
+        let reply = words?.lastAssistantFull ?? words?.lastAssistantText
+        let asks = c.unread && reply?.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?") == true
+        let status: AgentStatus = asks ? AgentStatus(kind: .needsYou, text: "Claude Duet is waiting for you", app: a)
+            : c.youLast && now.timeIntervalSince(c.lastActivity) < 600 ? AgentStatus(kind: .running, text: "Claude Duet is working", app: a)
+            : AgentStatus(kind: .done, text: "Claude Duet replied", app: a)
+        var p = Project(id: "duet:" + c.id, name: "", branch: nil, away: RelativeTime.away(from: c.lastActivity, to: now),
+                        at: RelativeTime.clock(c.lastActivity, now: now, calendar: calendar),
+                        headline: asks ? "Answer it in Claude Duet" : clip(c.topic, 90),
+                        context: words.flatMap(said(from:)) ?? "", next: "",
+                        topic: clip(c.name, 90), app: a, agents: [status],
+                        steps: [RestoreStep(icon: "win", text: "Opened Claude Duet"), RestoreStep(icon: "term", text: "Went back to \(c.name)")],
+                        sessionId: c.id, cwd: nil, desktopSessionId: nil)
+        p.lastActive = c.lastActivity
+        p.startedAt = c.created
+        p.appSays = true
+        p.avatar = c.avatar.isEmpty ? nil : c.avatar
+        if !c.unread { p.focusedAt = c.lastActivity }
+        p.said = Recap.said(reply)
+        p.asked = Recap.asked(words?.lastUserFull ?? words?.lastUserText)
+        p.askedLast = words?.lastRole == "user"
         return p
     }
 
@@ -937,8 +968,14 @@ public enum CodexTranscript {
                   let payload = o["payload"] as? [String: Any] else { continue }
             let type = o["type"] as? String
             if type == "event_msg", let kind = payload["type"] as? String {
-                if kind == "task_started" { d.turnOpen = true; d.interrupted = false; d.stoppedAt = nil } else if kind == "task_complete" { d.turnOpen = false }
-                else if kind == "turn_aborted" { d.turnOpen = false; d.interrupted = true; d.stoppedAt = (o["timestamp"] as? String).flatMap { iso.date(from: $0) ?? isoPlain.date(from: $0) } }
+                let at = (o["timestamp"] as? String).flatMap { iso.date(from: $0) ?? isoPlain.date(from: $0) }
+                if kind == "task_started" { d.turnOpen = true; d.interrupted = false; d.stoppedAt = nil; d.failed = nil; d.turnEndedAt = nil }
+                else if kind == "task_complete" {
+                    // A turn Codex could not go on with (out of credits, a usage limit) ends here too, with why: no Stop hook follows.
+                    d.turnOpen = false; d.turnEndedAt = at
+                    if let e = payload["error"] as? [String: Any] { d.failed = (e["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "error" }
+                }
+                else if kind == "turn_aborted" { d.turnOpen = false; d.interrupted = true; d.stoppedAt = at; d.turnEndedAt = at }
             }
             if type == "response_item", let kind = payload["type"] as? String, kind.hasSuffix("_call") {
                 d.didWork = true

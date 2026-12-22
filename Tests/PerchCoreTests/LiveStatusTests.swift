@@ -33,6 +33,48 @@ import Foundation
         guard case .asks(let a)? = event("PermissionRequest", #"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"npm run build\nnpm test","description":"Build"}}"#)?.kind else { Issue.record("not an ask"); return }
         #expect(a.title == "Claude wants to run a command"); #expect(a.subject == "npm run build"); #expect(a.kind == .permission); #expect(a.answerable)
     }
+    @Test func codexOutOfCreditsStopsWaiting() {
+        // The reviewer was looking at a command when the credits ran out: the hook's request is open, and the turn is over.
+        let lines = [
+            #"{"timestamp":"2026-12-22T10:12:44.000Z","type":"session_meta","payload":{"id":"t1","cwd":"/Users/a/site"}}"#,
+            #"{"timestamp":"2026-12-22T10:12:45.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"u1"}}"#,
+            #"{"timestamp":"2026-12-22T10:12:45.100Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"make it 3D"}]}}"#,
+            #"{"timestamp":"2026-12-22T10:19:05.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"u1","last_agent_message":null,"error":{"message":"Your workspace is out of credits. Ask your workspace owner to refill in order to continue.","codex_error_info":"usage_limit_exceeded"}}}"#,
+        ]
+        let d = CodexTranscript.digest(lines: lines)
+        #expect(d.failed?.hasPrefix("Your workspace is out of credits") == true); #expect(!d.turnOpen)
+        let p = Recap.project(digest: d, git: nil, now: d.turnEndedAt!.addingTimeInterval(3 * 3600), agent: .codex)!
+        #expect(p.status.text == "Codex stopped on an error"); #expect(p.context.hasPrefix("Your workspace is out of credits"))
+        var asking = LiveStatus(kind: .asking, at: d.turnEndedAt!.addingTimeInterval(-1))
+        asking.asks = [Ask(id: "r1", agent: "codex", tool: "Bash", input: ["command": "node verify.cjs"])]
+        #expect(!asking.holds(for: p))
+        #expect(!LiveStatus(kind: .working, at: d.turnEndedAt!.addingTimeInterval(-1)).holds(for: p))
+        // A Stop hook after the turn's end still speaks, and so does a new turn.
+        #expect(LiveStatus(kind: .finished, at: d.turnEndedAt!.addingTimeInterval(1)).holds(for: p))
+        let again = CodexTranscript.digest(lines: lines + [#"{"timestamp":"2026-12-22T14:00:00.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"u2"}}"#])
+        #expect(again.failed == nil); #expect(again.turnEndedAt == nil)
+    }
+
+    @Test func codexInAutoModeAsksNothingOfYou() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("rollout.jsonl")
+        func ask(after lines: [String]) throws -> HookEvent? {
+            try lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+            return event("PermissionRequest", #"{"session_id":"s","tool_name":"exec_command","tool_input":{"cmd":"set -e"},"transcript_path":"\#(file.path)"}"#, agent: "codex")
+        }
+        let auto = #"{"type":"turn_context","payload":{"approval_policy":"on-request","approvals_reviewer":"auto_review"}}"#
+        let you = #"{"type":"turn_context","payload":{"requested_approvals_reviewer":"auto_review","approvals_reviewer":"user"}}"#
+        #expect(try ask(after: [auto]) == nil)
+        // The newest turn counts: switched back to asking you.
+        #expect(try ask(after: [auto, you]) != nil)
+        #expect(try ask(after: [you, auto]) == nil)
+        // No file to read: shown, as before.
+        try FileManager.default.removeItem(at: file)
+        #expect(event("PermissionRequest", #"{"session_id":"s","tool_name":"shell","transcript_path":"/nowhere.jsonl"}"#, agent: "codex") != nil)
+    }
+
     @Test func codexCommandsAreUnwrappedButAnsweredInTheApp() {
         guard case .asks(let a)? = event("PermissionRequest", #"{"session_id":"s","tool_name":"shell","tool_input":{"command":["bash","-lc","rm -rf build"]}}"#, agent: "codex")?.kind else { Issue.record("not an ask"); return }
         #expect(a.title == "Codex wants to run a command"); #expect(a.subject == "rm -rf build"); #expect(!a.answerable)
