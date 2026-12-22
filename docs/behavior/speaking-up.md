@@ -9,6 +9,7 @@ When Perch shows itself without being asked. The keyboard rules for it are in [k
 - `Focus` compares a running session's Spot (hc terminal, cmux surface, agterm pane, herdr pane, tty) with what is in front (Looking). Unsure means every live session in that app is a maybe.
 - Cursor's Agents window names its chat in a button ("Chat title. …"), which `CursorWindow.showingNow` reads through Accessibility; that chat is the session you are in. A Cursor window that cannot be read makes every Cursor chat a maybe.
 - Grok Bot's window does not say which bot it shows: with Grok Bot in front, every bot is a maybe (`Focus.inGrokBot`). The Codex app's maybes include Dots, which lives in it (`Focus.inCodexApp`).
+- Claude Duet's window is titled by the channel it shows: with Duet in front, that channel is the one you are in (`Focus.inDuet`, `DuetWindow.shown`). Where the title cannot be read or names no channel (Tasks), every channel is a maybe.
 - The Claude app's own `lastFocusedAt` counts too: the session it focused last is the session you are in.
 
 ## The live activity

@@ -14,7 +14,7 @@ Grok Bot: no folder, no transcript of tool calls, no hook, no CLI, no process pe
 
 | Listed | Words and recap | Live status | Approvals | Questions | Reply | Pick up | New session | Pull requests |
 |---|---|---|---|---|---|---|---|---|
-| ✓ channels from its preferences | ~ its cached copy of each channel | ~ needs you and unread from its preferences; working not written down | ✗ answered in Duet | ✗ answered in Duet | ~ pasted into its reply box, not driven | ~ the app, then the channel in its sidebar, not driven | ✗ | ✗ |
+| ✓ channels from its preferences | ~ its cached copy of each channel | ~ unread from its preferences; working and waiting not written down | ✗ answered in Duet | ✗ answered in Duet | ~ pasted into the channel's reply box; focus driven, sending not | ✓ the app, then the channel in its sidebar | ✗ | ✗ |
 
 ## Evidence
 
@@ -41,6 +41,19 @@ All data lives in the group container `~/Library/Group Containers/Q6L2SF6YDW.com
   Not driven.
 - **Running.** One app process, `Aibo`; channels run in the cloud.
 - **New session ✗, pull requests ✗.** Channels are made in the app; no `gh` output reaches this Mac.
+
+## Built and driven (2026-12-22)
+
+- **Pick up ✓.** Setting `AXSelected` on the channel's `AXRow` switches the window; its title then names the channel
+  ("Everything" for the main one, a row in `AXOutline` "Top of sidebar"). Driven from Perch: Everything to gym and back.
+- **Reply box.** `AXTextArea` "Message Claude Duet" only in the main channel; in a channel it is "Message #<name>", a word
+  joiner (U+2060) after the #. The channel's view is built after the title changes and takes the focus as it settles, so
+  the box is focused again until the app says it has the keyboard. Sending was not driven.
+- **Waiting on you.** `Aibo-Channels-Kept-Home-Needs-You` is one count for the Tasks list, not per channel, and
+  `Aibo-Channel-Waits-Seen` lists waits already seen. Nothing per channel says it waits, so Perch goes by the words: an
+  unread reply that ends on a question.
+- **In front.** The window's title is the channel, so the channel you are in is known without the preferences
+  (`Aibo-Channel` lags a switch).
 
 ## Channel colours
 
