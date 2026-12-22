@@ -6,7 +6,7 @@ import PerchCore
 /// sidebar; the window's title names the channel it shows ("Everything" for the main one).
 /// Sidebar (Claude Duet 1.261214): `AXOutline` "Sidebar" with a row per channel, its text the name and then its states
 /// ("business, New activity", "money, Unsent draft"); `AXOutline` "Top of sidebar" holds "Everything". The reply box is
-/// `AXTextArea` "Message Claude Duet".
+/// `AXTextArea` "Message Claude Duet" in the main channel and "Message #<name>" in a channel.
 enum DuetWindow {
     nonisolated static let bundle = "com.anthropic.aibo.macOS"
 
@@ -22,11 +22,12 @@ enum DuetWindow {
     /// focused, so a reply typed next goes to this channel and nothing else goes out with it. Blocks for up to a few seconds.
     nonisolated static func open(channel name: String) -> Bool {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first
-        if let running { running.activate() }
-        else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
-            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-        } else { return false }
-        guard AXIsProcessTrusted() else { return false }
+        guard let url = running?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return false }
+        // Opened, not activated: an app Perch is not in front of may not come forward when asked to activate.
+        let config = NSWorkspace.OpenConfiguration(); config.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: config)
+        let trace = ProcessInfo.processInfo.environment["PERCH_TRACE"] != nil
+        guard AXIsProcessTrusted() else { if trace { NSLog("Perch duet: no Accessibility") }; return false }
         // A Duet just started takes a moment to have a process, then a window with its sidebar filled in.
         var ax: AXUIElement?
         guard waitFor(running == nil ? 12 : 3, {
@@ -35,7 +36,8 @@ enum DuetWindow {
             AXUIElementSetMessagingTimeout(e, 1)
             guard let w = window(e), row(name, in: w) != nil || title(w) == name else { return false }
             ax = e; return true
-        }), let ax, let w = window(ax) else { return false }
+        }), let ax, let w = window(ax) else { if trace { NSLog("Perch duet: no window or no row for the channel") }; return false }
+        if trace { NSLog("Perch duet: window shows \(title(w) ?? "nothing")") }
         if title(w) != name {
             guard let r = row(name, in: w) else { return false }
             // A row is chosen the way a click chooses it: selected in its outline.
@@ -43,13 +45,28 @@ enum DuetWindow {
                let outline = ConductorApp.attr(r, kAXParentAttribute) {
                 AXUIElementSetAttributeValue(outline as! AXUIElement, kAXSelectedRowsAttribute as CFString, [r] as CFArray)
             }
-            guard waitFor(3, { window(ax).flatMap(title) == name }) else { return false }
+            guard waitFor(3, { window(ax).flatMap(title) == name }) else { if trace { NSLog("Perch duet: the row was chosen but the window did not follow") }; return false }
         }
-        guard let w = window(ax), let box = ConductorApp.first(in: [w], { role($0) == "AXTextArea" && ConductorApp.attr($0, kAXDescriptionAttribute) as? String == "Message Claude Duet" }) else { return false }
-        // Words left in the box would go out with the reply.
-        guard ((ConductorApp.attr(box, kAXValueAttribute) as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        AXUIElementSetAttributeValue(box, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        return waitFor(1) { ConductorApp.attr(box, kAXFocusedAttribute) as? Bool == true }
+        // The channel's view is built after the title changes, and takes the focus as it settles: the box is found again
+        // and focused until the app itself says the box has the keyboard.
+        // The box names where it writes: "Message Claude Duet" in the main channel, "Message #gym" in a channel (a word
+        // joiner sits after the #).
+        func isBox(_ e: AXUIElement) -> Bool {
+            guard role(e) == "AXTextArea", let d = ConductorApp.attr(e, kAXDescriptionAttribute) as? String else { return false }
+            return d == "Message Claude Duet" || (d.hasPrefix("Message #") && d.hasSuffix(name))
+        }
+        var draft = false
+        let focused = waitFor(3) {
+            guard let w = window(ax), let box = ConductorApp.first(in: [w], isBox) else { return false }
+            // Words left in the box would go out with the reply.
+            if !((ConductorApp.attr(box, kAXValueAttribute) as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = true; return true }
+            AXUIElementSetAttributeValue(box, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            Thread.sleep(forTimeInterval: 0.25)
+            guard let now = ConductorApp.attr(ax, kAXFocusedUIElementAttribute) else { return false }
+            return isBox(now as! AXUIElement) && window(ax).flatMap(title) == name
+        }
+        if trace { NSLog("Perch duet: shows \(name), reply box \(draft ? "holds a draft" : focused ? "focused" : "not focused")") }
+        return focused && !draft
     }
 
     /// The one sidebar row for this channel: its text is the name, or the name and then its states. Nil when two rows fit.
