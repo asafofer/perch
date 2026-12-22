@@ -57,6 +57,15 @@ public enum Focus {
         Set(projects.filter { ($0.app == "codex" || $0.app == Agent.dots.id) && !$0.terminal }.map(\.id))
     }
 
+    /// Claude Duet in front: the channel its window names is the one you are in (`shown`, the window's title; the main channel
+    /// is "Everything"). Where the title cannot be read, or two channels share it, any of its channels may be.
+    public static func inDuet(_ projects: [Project], shown: String?) -> (sure: Set<String>, maybe: Set<String>) {
+        let all = projects.filter { $0.app == Agent.duet.id }
+        let hit = shown.map { t in all.filter { $0.topic == t } } ?? []
+        if hit.count == 1 { let one = Set(hit.map(\.id)); return (one, one) }
+        return ([], Set(all.map(\.id)))
+    }
+
     /// Grok Bot's window does not say which bot it shows: with Grok Bot in front, any of its bots may be the one you are in.
     public static func inGrokBot(_ projects: [Project]) -> Set<String> {
         Set(projects.filter { $0.app == Agent.grokbot.id }.map(\.id))

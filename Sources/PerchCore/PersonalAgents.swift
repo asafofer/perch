@@ -243,3 +243,149 @@ public final class DotsStore: @unchecked Sendable {
         return f.date(from: s)
     }
 }
+
+/// Claude Duet's channels, from what its app (`Aibo`, com.anthropic.aibo.macOS) keeps in its group container
+/// (`~/Library/Group Containers/Q6L2SF6YDW.com.anthropic.aibo.macOS.v2`). A channel runs in the cloud as one long chat.
+/// Its preferences list the channels, under `com-anthropic-aibo-macOS-account-<account>/org/<org>/`: `Aibo-Channels-Kept`
+/// (id, name, topic, color, icon, times), `Aibo-Agents` (the main channel, "Everything" in the sidebar), `Aibo-Channel`
+/// (the one open now) and `Aibo-Channel-Chats-Seen` (the last message read in each). The words are the app's copy of each
+/// channel, `aibo-threads/chan_<id>.json` under `accounts/<account>/claude.ai/orgs/<org>`: text only, no tool calls.
+/// The preferences also hold device ids: only the keys above are taken. Read only.
+public final class DuetStore: @unchecked Sendable {
+    public struct Channel: Equatable, Sendable {
+        public let id: String
+        public let name: String
+        /// What the channel is for, as its header says.
+        public let topic: String
+        /// Its icon as Duet draws it, "duet:<glyph>:<colour>"; empty for the main channel, which wears Duet's own.
+        public var avatar = ""
+        public let created: Date?
+        public var lastActivity: Date
+        /// The main channel: "Everything" in Duet's sidebar and window title, whatever the agent is called.
+        public var main = false
+        /// Its newest message is Claude's and you have not read it in Duet.
+        public var unread = false
+        /// You wrote last: Claude is on it, or about to be.
+        public var youLast = false
+    }
+
+    let container: URL
+    public init(container: URL) { self.container = container }
+    public static func container(home: URL) -> URL { home.appendingPathComponent("Library/Group Containers/Q6L2SF6YDW.com.anthropic.aibo.macOS.v2") }
+    public static let shared = DuetStore(container: container(home: FileManager.default.homeDirectoryForCurrentUser))
+
+    /// The avatar a channel wears, from its `icon` ("Aibo2_heart") and `color` ("mineral").
+    public static func look(icon: String, color: String) -> String {
+        "duet:" + (icon.hasPrefix("Aibo2_") ? String(icon.dropFirst(6)) : icon) + ":" + color
+    }
+
+    private var prefsURL: URL { container.appendingPathComponent("Library/Preferences/Q6L2SF6YDW.com.anthropic.aibo.macOS.v2.plist") }
+    private let lock = NSLock()
+    private var prefsCache: (mtime: Date, spaces: [Space])?
+    private var wordsCache: [String: (mtime: Date, thread: Thread)] = [:]
+
+    /// One account in one organisation: its channels and where their words are.
+    struct Space { let threads: URL; let channels: [Channel]; let seen: [String: String]; let open: String? }
+    struct Thread { let digest: SessionDigest; let lastId: String?; let lastAt: Date? }
+
+    private func spaces() -> [Space] {
+        guard let m = try? prefsURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return [] }
+        lock.lock(); let hit = prefsCache; lock.unlock()
+        if let hit, hit.mtime == m { return hit.spaces }
+        let found = readSpaces()
+        lock.lock(); prefsCache = (m, found); lock.unlock()
+        return found
+    }
+
+    private func readSpaces() -> [Space] {
+        guard let data = try? Data(contentsOf: prefsURL),
+              let prefs = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] else { return [] }
+        func json(_ v: Any?) -> Any? { (v as? Data).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? v }
+        let suffix = "/Aibo-Channels-Kept", head = "com-anthropic-aibo-macOS-account-"
+        return prefs.keys.filter { $0.hasPrefix(head) && $0.hasSuffix(suffix) }.sorted().compactMap { key -> Space? in
+            let prefix = String(key.dropLast(suffix.count - 1))   // keeps the last "/"
+            let parts = prefix.dropFirst(head.count).components(separatedBy: "/")
+            guard parts.count >= 3, parts[1] == "org" else { return nil }
+            let threads = container.appendingPathComponent("Library/Application Support/com.anthropic.aibo.macOS/accounts/\(parts[0])/claude.ai/orgs/\(parts[2])/aibo-threads")
+            var channels = (json(prefs[key]) as? [[String: Any]] ?? []).compactMap { c -> Channel? in
+                guard let id = c["id"] as? String, c["is_archived"] as? Bool != true else { return nil }
+                let made = (c["made_at"] as? String).flatMap(DotsStore.date), last = (c["last_message_at"] as? String).flatMap(DotsStore.date)
+                guard let at = last ?? made else { return nil }
+                let name = ((c["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                var ch = Channel(id: id, name: name.isEmpty ? "Claude Duet" : name, topic: (c["topic"] as? String) ?? (c["line"] as? String) ?? "", created: made, lastActivity: at)
+                if let icon = c["icon"] as? String, !icon.isEmpty { ch.avatar = Self.look(icon: icon, color: (c["color"] as? String) ?? "") }
+                return ch
+            }
+            // The main channel is not in the kept list: the agent names it. Its times come from its words alone.
+            for a in json(prefs[prefix + "Aibo-Agents"]) as? [[String: Any]] ?? [] {
+                guard let id = a["channelId"] as? String, !channels.contains(where: { $0.id == id }) else { continue }
+                let made = (a["channelCreatedAt"] as? Double).map { Date(timeIntervalSinceReferenceDate: $0) }
+                var ch = Channel(id: id, name: "Everything", topic: "", created: made, lastActivity: .distantPast)
+                ch.main = true
+                channels.append(ch)
+            }
+            var seen: [String: String] = [:]
+            for s in json(prefs[prefix + "Aibo-Channel-Chats-Seen"]) as? [[String: Any]] ?? [] {
+                if let c = s["channel"] as? String, let m = s["message"] as? String { seen[c] = m }
+            }
+            return Space(threads: threads, channels: channels, seen: seen, open: prefs[prefix + "Aibo-Channel"] as? String)
+        }
+    }
+
+    /// Every channel that is not archived, newest first, with what its words say of it (when this Mac has them).
+    public func channels() -> [Channel] {
+        spaces().flatMap { sp in
+            sp.channels.compactMap { c -> Channel? in
+                var c = c
+                let t = thread(c.id, in: sp)
+                if let at = t?.lastAt, at > c.lastActivity { c.lastActivity = at }
+                if c.lastActivity == .distantPast { return nil }
+                c.youLast = t?.digest.lastRole == "user"
+                c.unread = t?.digest.lastRole == "assistant" && t?.lastId != nil && sp.seen[c.id] != t?.lastId
+                return c
+            }
+        }.sorted { $0.lastActivity > $1.lastActivity }
+    }
+
+    /// The channel Duet's window shows, as its preferences last said (they are written a moment after a switch).
+    public func open() -> String? { spaces().compactMap(\.open).first }
+
+    /// What was said lately in a channel. Nil for one not opened on this Mac. Read again only when its file changed.
+    public func words(channel id: String) -> SessionDigest? {
+        for sp in spaces() { if let t = thread(id, in: sp) { return t.digest } }
+        return nil
+    }
+
+    private func thread(_ id: String, in sp: Space) -> Thread? {
+        // An id is a file name here: only Duet's own shape is read.
+        guard id.hasPrefix("chan_"), id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { return nil }
+        let url = sp.threads.appendingPathComponent(id + ".json")
+        guard let m = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
+        lock.lock(); let hit = wordsCache[url.path]; lock.unlock()
+        if let hit, hit.mtime == m { return hit.thread }
+        guard let data = try? Data(contentsOf: url), let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let messages = o["messages"] as? [[String: Any]] else { return nil }
+        let t = Self.thread(messages)
+        lock.lock(); wordsCache[url.path] = (m, t); lock.unlock()
+        return t
+    }
+
+    static func thread(_ messages: [[String: Any]]) -> Thread {
+        var d = SessionDigest(), lastId: String?, lastAt: Date?
+        for m in messages {
+            let raw = (m["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n\n")
+            guard let t = TranscriptParser.text(from: raw), !t.isEmpty else { continue }
+            let at = (m["created_at"] as? String).flatMap(DotsStore.date)
+            switch m["sender"] as? String {
+            case "human":
+                d.lastUserText = t; d.lastUserFull = TranscriptParser.text(from: raw, keepLines: true); d.lastAsk = t; d.lastRole = "user"
+            case "assistant":
+                d.lastAssistantText = t; d.lastAssistantFull = TranscriptParser.text(from: raw, keepLines: true); d.lastRole = "assistant"
+            default: continue
+            }
+            d.lastTimestamp = at ?? d.lastTimestamp
+            lastId = m["uuid"] as? String; lastAt = at ?? lastAt
+        }
+        return Thread(digest: d, lastId: lastId, lastAt: lastAt)
+    }
+}

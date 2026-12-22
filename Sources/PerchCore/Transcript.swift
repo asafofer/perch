@@ -557,6 +557,34 @@ public enum Recap {
         return p
     }
 
+    /// A Claude Duet channel: one long chat, named after the channel, its topic the line under the name. Duet writes down no
+    /// state for a channel, so its words say it: you wrote last and it is at work for a few minutes; it replied, which is news
+    /// until you read it in Duet; a reply you have not read that ends on a question waits for you.
+    public static func duet(_ c: DuetStore.Channel, words: SessionDigest?, now: Date, calendar: Calendar = .current) -> Project {
+        let a = Agent.duet.id
+        let reply = words?.lastAssistantFull ?? words?.lastAssistantText
+        let asks = c.unread && reply?.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?") == true
+        let status: AgentStatus = asks ? AgentStatus(kind: .needsYou, text: "Claude Duet is waiting for you", app: a)
+            : c.youLast && now.timeIntervalSince(c.lastActivity) < 600 ? AgentStatus(kind: .running, text: "Claude Duet is working", app: a)
+            : AgentStatus(kind: .done, text: "Claude Duet replied", app: a)
+        var p = Project(id: "duet:" + c.id, name: "", branch: nil, away: RelativeTime.away(from: c.lastActivity, to: now),
+                        at: RelativeTime.clock(c.lastActivity, now: now, calendar: calendar),
+                        headline: asks ? "Answer it in Claude Duet" : clip(c.topic, 90),
+                        context: words.flatMap(said(from:)) ?? "", next: "",
+                        topic: clip(c.name, 90), app: a, agents: [status],
+                        steps: [RestoreStep(icon: "win", text: "Opened Claude Duet"), RestoreStep(icon: "term", text: "Went back to \(c.name)")],
+                        sessionId: c.id, cwd: nil, desktopSessionId: nil)
+        p.lastActive = c.lastActivity
+        p.startedAt = c.created
+        p.appSays = true
+        p.avatar = c.avatar.isEmpty ? nil : c.avatar
+        if !c.unread { p.focusedAt = c.lastActivity }
+        p.said = Recap.said(reply)
+        p.asked = Recap.asked(words?.lastUserFull ?? words?.lastUserText)
+        p.askedLast = words?.lastRole == "user"
+        return p
+    }
+
     /// A dot: one long chat in the ChatGPT app, named after the dot. Only its newest message is on this Mac. Paused waits on
     /// you; otherwise it has news when its newest message came after you last read the chat.
     public static func dot(_ d: DotsStore.Dot, now: Date, calendar: Calendar = .current) -> Project {
