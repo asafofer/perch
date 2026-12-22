@@ -29,8 +29,10 @@ public struct SessionDigest: Equatable, Sendable {
     public var interrupted = false
     /// When you stopped it, while `interrupted`.
     public var stoppedAt: Date?
-    /// The turn ended on an error (OpenCode, pi), and you have not written since: what went wrong.
+    /// The turn ended on an error (OpenCode, pi, Codex out of credits), and you have not written since: what went wrong.
     public var failed: String?
+    /// When the transcript shows the turn over (Codex's `task_complete`, `turn_aborted`), until the next one starts.
+    public var turnEndedAt: Date?
     /// The last thing you asked that says something: "yes", "ok go ahead" and "push it" are skipped.
     public var lastAsk: String?
     /// The agent used a tool (edited, ran, searched) somewhere in the part of the session that was read.
@@ -461,6 +463,7 @@ public enum Recap {
         // A question the transcript shows still open: the card shows it and its choices even when no hook said so.
         if d.turnOpen, let t = d.pendingTool, var q = Ask(pending: t, agent: agent.id) { q.transcriptAt = t.at ?? last; p.ask = q }
         p.stoppedAt = d.interrupted ? d.stoppedAt : nil
+        p.turnEndedAt = d.turnEndedAt
         p.toolOpen = d.turnOpen && d.pendingTool != nil
         // At work with its turn over: it waits on what it left in the background.
         p.waiting = working && !d.turnOpen
@@ -937,8 +940,14 @@ public enum CodexTranscript {
                   let payload = o["payload"] as? [String: Any] else { continue }
             let type = o["type"] as? String
             if type == "event_msg", let kind = payload["type"] as? String {
-                if kind == "task_started" { d.turnOpen = true; d.interrupted = false; d.stoppedAt = nil } else if kind == "task_complete" { d.turnOpen = false }
-                else if kind == "turn_aborted" { d.turnOpen = false; d.interrupted = true; d.stoppedAt = (o["timestamp"] as? String).flatMap { iso.date(from: $0) ?? isoPlain.date(from: $0) } }
+                let at = (o["timestamp"] as? String).flatMap { iso.date(from: $0) ?? isoPlain.date(from: $0) }
+                if kind == "task_started" { d.turnOpen = true; d.interrupted = false; d.stoppedAt = nil; d.failed = nil; d.turnEndedAt = nil }
+                else if kind == "task_complete" {
+                    // A turn Codex could not go on with (out of credits, a usage limit) ends here too, with why: no Stop hook follows.
+                    d.turnOpen = false; d.turnEndedAt = at
+                    if let e = payload["error"] as? [String: Any] { d.failed = (e["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "error" }
+                }
+                else if kind == "turn_aborted" { d.turnOpen = false; d.interrupted = true; d.stoppedAt = at; d.turnEndedAt = at }
             }
             if type == "response_item", let kind = payload["type"] as? String, kind.hasSuffix("_call") {
                 d.didWork = true

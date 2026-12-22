@@ -312,6 +312,9 @@ extension LiveStatus {
     public func holds(for p: Project) -> Bool {
         guard at >= (p.lastActive ?? .distantPast).addingTimeInterval(-30) else { return false }
         if let stop = p.stoppedAt, stop.addingTimeInterval(2) >= at { return false }
+        // The turn ended after the hooks' last word, and they still say asking or at work: no hook closed it (Codex ends a turn
+        // it has no credits for without its Stop hook, the request its reviewer was looking at still open). The transcript knows.
+        if kind == .asking || kind == .working, let end = p.turnEndedAt, end >= at { return false }
         return true
     }
 }

@@ -70,6 +70,8 @@ public struct Project: Identifiable, Equatable, Sendable {
     public var askedLast = false
     /// When you stopped it (Esc, or Stop in the app), from the transcript. Claude sends no hook for a stop.
     public var stoppedAt: Date?
+    /// When its transcript shows the turn over (Codex), until the next one starts: what a hook said before that is settled.
+    public var turnEndedAt: Date?
     /// Its transcript ends on a tool call with no result yet: running, or waiting for your OK.
     public var toolOpen = false
     /// Its own app says how it stands (a Claude task: the app's `running`, `awaiting`, `idle`), not a guess from a transcript:
